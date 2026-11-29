@@ -1,4 +1,4 @@
-﻿﻿# Makes Lane Lab Bridge start hidden every time you sign in to Windows (or undoes that with -Remove).
+﻿# Makes Lane Lab Bridge start hidden every time you sign in to Windows (or undoes that with -Remove).
 # It waits in the background and connects by itself when you open League.
 param([switch]$Remove)
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
