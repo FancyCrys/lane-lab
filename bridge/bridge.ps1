@@ -132,7 +132,28 @@ function Get-ChampSelect {
     myTeam = @(foreach ($p in @($s.myTeam)) { if ($null -ne $p) { [ordered]@{ cell = [int]$p.cellId; champ = [int]$p.championId; intent = [int]$p.championPickIntent; pos = [string]$p.assignedPosition; s1 = [int]$p.spell1Id; s2 = [int]$p.spell2Id } } })
     theirTeam = @(foreach ($p in @($s.theirTeam)) { if ($null -ne $p) { [ordered]@{ cell = [int]$p.cellId; champ = [int]$p.championId; pos = [string]$p.assignedPosition } } })
     bans = [ordered]@{ mine = $mine; theirs = $theirs }
+    swaps = @(Get-Swaps $s)
   }
+}
+
+# Lane swaps, pick order swaps and champion trades offered in this champ select.
+$script:swapKinds = [ordered]@{ lane = 'positionSwaps'; order = 'pickOrderSwaps'; trade = 'trades' }
+$script:swapPaths = @{ lane = 'position-swaps'; order = 'swaps'; trade = 'trades' }
+function Get-Swaps($s) {
+  foreach ($kind in $script:swapKinds.Keys) {
+    foreach ($w in @($s.($script:swapKinds[$kind]))) {
+      if ($null -eq $w -or $null -eq $w.id) { continue }
+      [ordered]@{ kind = $kind; id = [int]$w.id; cell = [int]$w.cellId; state = [string]$w.state }
+    }
+  }
+}
+function Send-Swap($q) {
+  $kind = [string]$q['kind']; $do = [string]$q['do']; $id = To-Int $q['id']
+  if (-not $script:swapPaths.ContainsKey($kind) -or @('request','accept','decline','cancel') -notcontains $do) { return 'Unknown swap.' }
+  Invoke-Lcu 'POST' "/lol-champ-select/v1/session/$($script:swapPaths[$kind])/$id/$do" | Out-Null
+  if (-not $script:lcuOk) { return 'The client refused that swap. It may have expired.' }
+  $what = @{ lane = 'Lane swap'; order = 'Pick order swap'; trade = 'Champion trade' }[$kind]
+  return @{ request = "$what requested."; accept = "$what accepted."; decline = "$what declined."; cancel = "$what cancelled." }[$do]
 }
 
 function Set-Champion([int]$champ, [bool]$lock) {
@@ -257,6 +278,11 @@ body{padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-i
 .tabs button[aria-current=page]{color:var(--gold2);box-shadow:inset 0 2px 0 var(--gold)}
 #statsView{position:fixed;top:0;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));z-index:4;background:var(--bg)}
 #statsView[hidden]{display:none}#statsView iframe{width:100%;height:100%;border:0;display:block}
+.swin{background:linear-gradient(180deg,#3a2a0f,#1f1608);border:1px solid var(--gold);border-radius:14px;padding:12px;margin:0 0 12px;text-align:center}
+.swin b{display:block;color:var(--gold2);font-size:17px;margin-bottom:10px}.swin div{display:flex;gap:10px;justify-content:center}
+.swin button{flex:1;max-width:160px;min-height:50px;font-size:18px}.swin .yes{background:linear-gradient(180deg,#0ac8b9,#067a73);color:#fff;border-color:var(--gold)}
+.sb{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.sb button{min-height:32px;padding:0 10px;font-size:12px;border-radius:9px;color:var(--gold2)}
+.sb button.sent{color:var(--mute);border-style:dashed}
 .recs{background:linear-gradient(180deg,#14304f,#0f2036);border:1px solid var(--gold);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 .tagl{font:700 12px -apple-system,system-ui;color:var(--gold);letter-spacing:.06em;text-transform:uppercase}
 .rrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.rrow .cp img{width:64px;height:64px}.rrow .cp{font-size:13px;color:var(--ink)}
@@ -442,7 +468,7 @@ function loadData(site){
 const img = (src, cls='', alt='') => src ? `<img class="${cls}" src="${src}" alt="${esc(alt)}">` : `<span class="ph"></span>`;
 function mainRole(cid){ const r = DATA && DATA[cid]; if (!r) return null; let best = null; for (const [k, s] of Object.entries(r)) if (!best || s.g > r[best].g) best = k; return best; }
 
-let csKey = '', csGridKey = '', sel = null, query = '', wasTurn = false;
+let csKey = '', csGridKey = '', sel = null, query = '', wasTurn = false, incKey = '';
 function myRole(cs){
   const me = arr(cs.myTeam).find(p => p.cell === cs.me);
   const r = me && POS[me.pos];
@@ -456,7 +482,7 @@ function laner(cs, role){ // enemy champion that usually plays your lane
 function drawCS(cs){
   const st = $('stage');
   if (!st.classList.contains('cs')) { st.classList.add('cs'); st.classList.remove('pop'); lastHtml = '__cs__';
-    st.innerHTML = `<div class="cshead"><b id="csPh"></b><span class="t" id="csT"></span></div><div class="teams"><div class="tm" id="csMine"></div><div class="tm" id="csTheirs"></div></div><div class="bans" id="csBans"></div><div id="csAct"></div><div id="csSet"></div>`;
+    st.innerHTML = `<div class="cshead"><b id="csPh"></b><span class="t" id="csT"></span></div><div id="csSw"></div><div class="teams"><div class="tm" id="csMine"></div><div class="tm" id="csTheirs"></div></div><div class="bans" id="csBans"></div><div id="csAct"></div><div id="csSet"></div>`;
     sel = null; query = ''; csGridKey = ''; }
   const role = myRole(cs), act = cs.action, opp = laner(cs, role);
   const me = arr(cs.myTeam).find(p => p.cell === cs.me) || {};
@@ -468,7 +494,20 @@ function drawCS(cs){
   $('csT').textContent = Math.max(0, Math.ceil((cs.left || 0) / 1000));
   const row = (p, en) => { const id = p.champ || p.intent || 0, c = CH[id];
     return `<div class="pl${en ? ' en' : ''}${p.cell === cs.me && !en ? ' me' : ''}">${img(c && c.img, p.champ ? '' : 'hov', c ? c.name : '')}<div><b>${p.cell === cs.me && !en ? 'You' : c ? esc(c.name) : '—'}</b>${esc(POSN[POS[p.pos]] || '')}${!en && p.champ && c && p.cell === cs.me ? ' · ' + esc(c.name) : ''}</div></div>`; };
-  setIf('csMine', arr(cs.myTeam).map(p => row(p, false)).join(''));
+  // swaps: an incoming request gets a big banner, teammates get small request buttons
+  const sw = arr(cs.swaps), byCell = c => arr(cs.myTeam).find(p => p.cell === c) || {};
+  const KIND = { lane: 'swap lanes', order: 'swap pick order', trade: 'trade champions' };
+  const inc = sw.find(w => w.state === 'RECEIVED');
+  if (inc && incKey !== inc.kind + inc.id) chime();
+  incKey = inc ? inc.kind + inc.id : '';
+  setIf('csSw', inc ? (() => { const p = byCell(inc.cell), c = CH[p.champ || p.intent];
+    const what = inc.kind === 'lane' ? `swap lanes: you get ${POSN[POS[p.pos]] || 'their lane'}` : inc.kind === 'trade' ? `trade: you get ${c ? c.name : 'their champion'}` : 'swap pick order';
+    return `<div class="swin"><b>${esc(c ? c.name : POSN[POS[p.pos]] || 'A teammate')} wants to ${esc(what)}</b><div><button class="yes" data-sw="${inc.kind}" data-id="${inc.id}" data-do="accept">Accept</button><button data-sw="${inc.kind}" data-id="${inc.id}" data-do="decline">Decline</button></div></div>`; })() : '');
+  const swBtns = cell => sw.filter(w => w.cell === cell && (w.state === 'AVAILABLE' || w.state === 'SENT')).map(w => w.state === 'SENT'
+    ? `<button class="sent" data-sw="${w.kind}" data-id="${w.id}" data-do="cancel">Asked · cancel</button>`
+    : `<button data-sw="${w.kind}" data-id="${w.id}" data-do="request">${w.kind === 'lane' ? 'Swap lane' : w.kind === 'order' ? 'Swap order' : 'Trade'}</button>`).join('');
+  const mineRows = arr(cs.myTeam).map(p => { const r = row(p, false), b = p.cell !== cs.me ? swBtns(p.cell) : ''; return b ? r.replace(/<\/div><\/div>$/, `<div class="sb">${b}</div></div></div>`) : r; });
+  setIf('csMine', mineRows.join(''));
   setIf('csTheirs', arr(cs.theirTeam).map(p => row(p, true)).join(''));
   const bi = ids => arr(ids).map(id => CH[id] ? `<img src="${CH[id].img}" alt="${esc(CH[id].name)}">` : '').join('');
   setIf('csBans', (arr(cs.bans && cs.bans.mine).length || arr(cs.bans && cs.bans.theirs).length) ? `<span>Bans ${bi(cs.bans.mine)}</span><span>${bi(cs.bans.theirs)}</span>` : '');
@@ -542,6 +581,8 @@ $('stage').addEventListener('input', e => { if (e.target.id === 'csQ') { query =
 $('stage').addEventListener('click', e => {
   const c = e.target.closest('.cp'); if (c) { sel = Number(c.dataset.c); csGridKey = ''; draw(); act('/api/hover', '&champ=' + sel); return; }
   if (e.target.id === 'csLock' && sel) { e.target.disabled = true; act('/api/lock', '&champ=' + sel); return; }
+  const w = e.target.closest('button[data-sw]');
+  if (w) { w.disabled = true; act('/api/swap', `&kind=${w.dataset.sw}&id=${w.dataset.id}&do=${w.dataset.do}`); return; }
   const b = e.target.closest('button[data-cs]'); if (!b) return;
   const k = b.dataset.cs;
   if (k === 'runes' && REC.runes) act('/api/runes', `&p=${REC.runes.p}&s=${REC.runes.s}&perks=${REC.runes.perks}&name=${encodeURIComponent('Lane Lab ' + REC.name)}`);
@@ -639,6 +680,7 @@ function Handle-Client($client) {
       switch ($path) {
         '/api/hover'   { $msg = Set-Champion (To-Int $q['champ']) $false }
         '/api/lock'    { $msg = Set-Champion (To-Int $q['champ']) $true; Write-Host ("{0:HH:mm:ss}  {1}" -f (Get-Date), $msg) -ForegroundColor Cyan }
+        '/api/swap'    { $msg = Send-Swap $q; Write-Host ("{0:HH:mm:ss}  {1}" -f (Get-Date), $msg) -ForegroundColor Cyan }
         '/api/runes'   { $msg = Set-Runes $q; Write-Host ("{0:HH:mm:ss}  {1}" -f (Get-Date), $msg) -ForegroundColor Cyan }
         '/api/spells'  { $msg = Set-Spells $q; Write-Host ("{0:HH:mm:ss}  {1}" -f (Get-Date), $msg) -ForegroundColor Cyan }
         '/api/itemset' { $msg = Set-ItemSet $q; Write-Host ("{0:HH:mm:ss}  {1}" -f (Get-Date), $msg) -ForegroundColor Cyan }

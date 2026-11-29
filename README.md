@@ -77,6 +77,7 @@ What you can do from the phone:
 - See both teams, everyone's picks and hovers, the bans and the timer.
 - A **Recommended for you** card shows the 3 best picks, with their winrate against the enemy laner.
 - When it's your turn, champions are sorted best first: if the enemy laner is already picked, by winrate against them; otherwise by winrate in your lane. Tap one to hover it (your team sees it), then tap **Lock in** or **Ban**.
+- **Swaps:** under each teammate, tap **Swap lane**, **Swap order** or **Trade** (when the client allows it). When a teammate asks you, a banner shows what you'd get, with **Accept** and **Decline**, and your phone chimes. After a lane swap, the recommendations switch to your new lane.
 - **Auto runes and spells** (on by default): the moment you lock in, the recommended runes and spells are set for you, like Blitz. Turn it off at the bottom of the Play tab.
 - Once you have a champion: **Set runes** makes a "Lane Lab" rune page with the recommended runes, **Set spells** sets the recommended spells (keeping Flash on the key you already use), and **Set build** adds the recommended items as a page in the in-game shop.
 - The recommendations come from your Lane Lab site. The bridge assumes it's at `https://fancycrys.github.io/lane-lab/`. If yours is different, edit `siteUrl` in `bridge-config.json` and restart the bridge.
