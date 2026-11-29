@@ -1,6 +1,8 @@
 ﻿# Lane Lab Bridge: lets your phone accept League matches and play champion select.
 # Runs on your Windows PC next to the League client. Keep this window open while you play.
 # It only talks to the League client on this PC (Riot's local client API) and to your phone on your Wi-Fi.
+# -Hidden: started in the background by 'Start with Windows (hidden).bat'.
+param([switch]$Hidden)
 
 $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -716,8 +718,8 @@ try {
   $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Any, [int]$cfg.port)
   $listener.Start()
 } catch {
-  Write-Host "Port $($cfg.port) is busy. Is the bridge already open in another window?" -ForegroundColor Red
-  Read-Host 'Press Enter to close'
+  Write-Host "Port $($cfg.port) is busy: the bridge is probably already running (maybe hidden, if you turned on Start with Windows). Your phone link already works." -ForegroundColor Yellow
+  if (-not $Hidden) { Read-Host 'Press Enter to close' }
   exit 1
 }
 

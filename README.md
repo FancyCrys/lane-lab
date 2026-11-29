@@ -83,7 +83,9 @@ What you can do from the phone:
 - The recommendations come from your Lane Lab site. The bridge assumes it's at `https://fancycrys.github.io/lane-lab/`. If yours is different, edit `siteUrl` in `bridge-config.json` and restart the bridge.
 - If all your rune page slots are full, Set runes replaces the page you have selected (only pages you made, never the built-in ones).
 
-Keep the bridge window open while you play. The link includes a private key, so don't share it: anyone with it on your Wi-Fi could accept or decline your games. Your settings and key are saved in `bridge-config.json` next to the script. Delete that file to get a new key.
+**Start it automatically, hidden:** once the bridge has worked one time (so the firewall question is answered), double-click **Start with Windows (hidden).bat**. From then on, the bridge starts invisibly whenever you sign in to Windows and connects as soon as you open League. Don't move the folder afterwards. To undo, double-click **Stop starting with Windows.bat**.
+
+If you don't use that, keep the bridge window open while you play. The link includes a private key, so don't share it: anyone with it on your Wi-Fi could accept or decline your games. Your settings and key are saved in `bridge-config.json` next to the script. Delete that file to get a new key.
 
 **If the phone says "Can't reach your PC":** check that both are on the same Wi-Fi network and that the bridge window is open. Also check that Windows set your Wi-Fi as a **Private** network (Settings → Network & internet → Wi-Fi → your network → Network profile type: Private). The bridge listens on port 8710 only.
 
@@ -110,5 +112,8 @@ The bridge uses the League client's local API, the same way Blitz, Porofessor an
 | `data/stats.json` | The numbers the app reads (created by the first run) |
 | `bridge/bridge.ps1` | Runs on your PC: talks to the League client and serves the phone Queue and champion select page |
 | `bridge/Start Lane Lab Bridge.bat` | Double-click to start the bridge |
+| `bridge/Start with Windows (hidden).bat` | Makes the bridge start hidden every time Windows starts |
+| `bridge/Stop starting with Windows.bat` | Undoes that and stops the bridge |
+| `bridge/autostart.ps1` | Used by the two files above |
 
 Lane Lab isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing League of Legends.
