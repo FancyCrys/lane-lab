@@ -71,9 +71,13 @@ What you can do from the phone:
 - **Phone notification:** a push notification when a match pops, even with your phone locked. Install the free **ntfy** app from the App Store, tap **+**, and subscribe to the topic name shown on the Queue page. Then turn the switch on. Tapping the notification opens the Queue page.
 - **Sound:** a chime while the Queue page is open, when a match pops and when it's your turn to pick.
 
+**One app for everything:** add the bridge link to your Home Screen and use it as your Lane Lab app. The **Play** tab handles queue and champion select. The **Stats** tab opens the full Lane Lab (tier list, matchups, builds), already set to your champion and lane opponent during champ select.
+
 **Champion select from your phone:**
 - See both teams, everyone's picks and hovers, the bans and the timer.
+- A **Recommended for you** card shows the 3 best picks, with their winrate against the enemy laner.
 - When it's your turn, champions are sorted best first: if the enemy laner is already picked, by winrate against them; otherwise by winrate in your lane. Tap one to hover it (your team sees it), then tap **Lock in** or **Ban**.
+- **Auto runes and spells** (on by default): the moment you lock in, the recommended runes and spells are set for you, like Blitz. Turn it off at the bottom of the Play tab.
 - Once you have a champion: **Set runes** makes a "Lane Lab" rune page with the recommended runes, **Set spells** sets the recommended spells (keeping Flash on the key you already use), and **Set build** adds the recommended items as a page in the in-game shop.
 - The recommendations come from your Lane Lab site. The bridge assumes it's at `https://fancycrys.github.io/lane-lab/`. If yours is different, edit `siteUrl` in `bridge-config.json` and restart the bridge.
 - If all your rune page slots are full, Set runes replaces the page you have selected (only pages you made, never the built-in ones).

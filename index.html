@@ -163,7 +163,7 @@ const prate = (g, base) => base ? Math.round(100 * g / base) + '% pick' : g + ' 
 const store = { get(k,d){ try { const v = localStorage.getItem('ll_'+k); return v == null ? d : JSON.parse(v); } catch { return d; } },
                 set(k,v){ try { localStorage.setItem('ll_'+k, JSON.stringify(v)); } catch {} } };
 
-let V, CH = {}, TREES = [], PERK = {}, SP = {}, IT = {}, STATS = null;
+let V, CH = {}, TREES = [], PERK = {}, SP = {}, IT = {}, STATS = null; let EMBED = false;
 const st = Object.assign({ role:'MIDDLE', me:null, en:null, ks:null, sub:null, spells:[], patch:'auto', min:10, view:'match' }, store.get('state', {}));
 const save = () => store.set('state', st);
 
@@ -181,6 +181,11 @@ async function boot(){
     for (const x of Object.values(s.data)) if (x.modes.includes('CLASSIC')) SP[x.key] = { name:x.name, img:`${DD}/cdn/${V}/img/spell/${x.image.full}` };
   } catch (e) { $('meta').textContent = 'Could not reach Riot Data Dragon. Check your connection.'; return; }
   try { STATS = await j('data/stats.json?t=' + Date.now()); } catch { STATS = null; }
+  // Opened from the bridge's Stats tab: jump straight to your champ select matchup.
+  const P = new URLSearchParams(location.search);
+  if (ROLES.some(r => r[0] === P.get('role'))) st.role = P.get('role');
+  if (P.has('me') || P.has('en')) { st.me = CH[P.get('me')] ? P.get('me') : null; st.en = CH[P.get('en')] ? P.get('en') : null; st.ks = null; st.sub = null; st.spells = []; st.view = 'match'; }
+  EMBED = P.get('embed') === '1';
   setupControls();
   render();
 }
@@ -255,7 +260,7 @@ function render(){
     const h = Math.max(0, Math.round((Date.now() - new Date(STATS.updated)) / 36e5));
     $('meta').textContent = `${GAMES.toLocaleString()} games · ${esc(servers())} · patch ${PLABEL} · ${h < 1 ? 'updated just now' : `updated ${h}h ago`}`;
   } else $('meta').textContent = 'No stats collected yet';
-  const q = $('qBtn'); if (st.bridge) { q.href = st.bridge; q.hidden = false; } else q.hidden = true;
+  const q = $('qBtn'); if (st.bridge && !EMBED) { q.href = st.bridge; q.hidden = false; } else q.hidden = true;
   renderMatch(); renderTier(); renderAbout();
 }
 
