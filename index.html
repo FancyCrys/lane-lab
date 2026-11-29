@@ -193,9 +193,9 @@ async function boot(){
 function patches(){ return STATS ? Object.keys(STATS.patches).sort((a,b) => { const [a1,a2]=a.split('.').map(Number),[b1,b2]=b.split('.').map(Number); return b1-a1||b2-a2; }) : []; }
 function merge(a, b){ // adds stats object b into a
   for (const [cid, roles] of Object.entries(b)) for (const [role, s] of Object.entries(roles)) {
-    const t = ((a[cid] ||= {})[role] ||= { g:0, w:0, bg:0, runes:{}, spells:{}, vs:{}, start:{}, core:{}, boots:{}, items:{}, skills:{} });
+    const t = ((a[cid] ||= {})[role] ||= { g:0, w:0, bg:0, runes:{}, spells:{}, vs:{}, team:{}, start:{}, core:{}, boots:{}, items:{}, skills:{} });
     t.g += s.g; t.w += s.w; t.bg += s.bg || 0;
-    for (const k of ['runes','spells','vs','start','core','boots','items','skills']) for (const [x, v] of Object.entries(s[k] || {})) { const e = (t[k][x] ||= [0,0]); e[0] += v[0]; e[1] += v[1]; }
+    for (const k of ['runes','spells','vs','team','start','core','boots','items','skills']) for (const [x, v] of Object.entries(s[k] || {})) { const e = (t[k][x] ||= [0,0]); e[0] += v[0]; e[1] += v[1]; }
   }
   return a;
 }
@@ -246,10 +246,21 @@ function drawGrid(){
   $('grid').onclick = e => { const b = e.target.closest('.pick'); if (!b) return; st[target] = b.dataset.id || null; if (target === 'me') { st.ks = null; st.sub = null; st.spells = []; } save(); closeSheet(); render(); };
 }
 
-function champRow(id, v, sub){
+function champRow(id, v, sub){ // v: [games, wins] or { p } (an estimate between 0 and 1)
   const c = CH[id]; if (!c) return '';
-  return `<div class="row"><img src="${c.img}" alt=""><div class="nm">${esc(c.name)}<small>${esc(sub)}</small><div class="bar"><i style="width:${Math.min(100, Math.max(0,(pct(v[1],v[0])-35)/30*100))}%;background:var(--${cls(v[1],v[0])==='bad'?'bad':cls(v[1],v[0])==='good'?'good':'gold'})"></i></div></div><div class="wr ${cls(v[1],v[0])}">${fmt(v[1],v[0])}</div></div>`;
+  const p = Array.isArray(v) ? pct(v[1], v[0]) : 100 * v.p, k = p >= 51.5 ? 'good' : p <= 48.5 ? 'bad' : 'even';
+  return `<div class="row"><img src="${c.img}" alt=""><div class="nm">${esc(c.name)}<small>${esc(sub)}</small><div class="bar"><i style="width:${Math.min(100, Math.max(0,(p-35)/30*100))}%;background:var(--${k==='bad'?'bad':k==='good'?'good':'gold'})"></i></div></div><div class="wr ${k}">${p.toFixed(1)}%</div></div>`;
 }
+// Small samples lie. A matchup's estimate starts from what the two champions' overall strength predicts
+// and moves toward the matchup's own result as games pile up (40 games = halfway). Same math as the bridge.
+const KM = 40, KC = 30;
+function strength(cid, role){ const s = S(cid, role); return s ? (s.w + KC * 0.5) / (s.g + KC) : 0.5; }
+function mEst(a, b, role){
+  const s = S(a, role), v = (s && s.vs[b]) || [0, 0];
+  const p0 = Math.min(0.62, Math.max(0.38, 0.5 + (strength(a, role) - 0.5) - (strength(b, role) - 0.5)));
+  return { p: (v[1] + KM * p0) / (v[0] + KM), g: v[0], raw: v };
+}
+const few = g => g < 30 ? ' · few games, partly estimated' : '';
 
 function render(){
   pickData();
@@ -277,22 +288,22 @@ function renderMatch(){
   const me = st.me && S(st.me, role);
   let vs = '<div class="big even">VS</div><div class="lbl">pick both</div>';
   if (st.me && st.en) {
-    const v = me && me.vs[st.en];
-    vs = v && v[0] >= 1 ? `<div class="big ${cls(v[1],v[0])}">${fmt(v[1],v[0])}</div><div class="lbl">${v[0]} games</div>` : `<div class="big even">—</div><div class="lbl">no games yet</div>`;
+    const m = mEst(st.me, st.en, role), k = m.p >= 0.515 ? 'good' : m.p <= 0.485 ? 'bad' : 'even';
+    vs = m.g >= 1 ? `<div class="big ${k}">${(100 * m.p).toFixed(1)}%</div><div class="lbl">${m.g} games${m.g < 30 ? ' · estimate' : ''}</div>` : `<div class="big even">—</div><div class="lbl">no games yet</div>`;
   }
   $('vsBox').innerHTML = vs;
   let h = '';
   if (!STATS || !GAMES) h += `<div class="card"><h2>Waiting for data</h2><p class="note">Champions, runes and spells are live from Riot. Winrates appear after the collector's first run (see README). This page refreshes its numbers each time you open it.</p></div>`;
   if (st.en) {
     const list = [];
-    for (const [cid, roles] of Object.entries(DATA)) { if (cid === st.en) continue; const s = roles[role]; const v = s && s.vs[st.en]; if (v && v[0] >= st.min) list.push([cid, v]); }
-    list.sort((a,b) => score(b[1]) - score(a[1]));
-    h += `<div class="card"><h2>Best picks into ${esc(CH[st.en]?.name || '')}</h2>${list.length ? list.slice(0,8).map(([c,v]) => `<button class="rowbtn" data-me="${c}">${champRow(c, v, `${v[0]} games ${rl}`)}</button>`).join('') : `<div class="empty">Not enough ${rl} games against this champion yet.</div>`}</div>`;
-    if (list.length > 8) h += `<div class="card"><h2>Avoid</h2>${list.slice(-5).reverse().map(([c,v]) => champRow(c, v, `${v[0]} games`)).join('')}</div>`;
+    for (const [cid, roles] of Object.entries(DATA)) { if (cid === st.en) continue; const s = roles[role]; const v = s && s.vs[st.en]; if (v && v[0] >= st.min) list.push([cid, mEst(cid, st.en, role)]); }
+    list.sort((a,b) => b[1].p - a[1].p);
+    h += `<div class="card"><h2>Best picks into ${esc(CH[st.en]?.name || '')}</h2>${list.length ? list.slice(0,8).map(([c,m]) => `<button class="rowbtn" data-me="${c}">${champRow(c, m, `${m.g} games ${rl}${few(m.g)}`)}</button>`).join('') : `<div class="empty">Not enough ${rl} games against this champion yet.</div>`}</div>`;
+    if (list.length > 8) h += `<div class="card"><h2>Avoid</h2>${list.slice(-5).reverse().map(([c,m]) => champRow(c, m, `${m.g} games${few(m.g)}`)).join('')}</div>`;
   }
   if (st.me && !st.en && me) {
-    const list = Object.entries(me.vs).filter(([,v]) => v[0] >= st.min).sort((a,b) => score(b[1]) - score(a[1]));
-    h += `<div class="card"><h2>${esc(CH[st.me].name)} ${rl}: ${fmt(me.w, me.g)} over ${me.g} games</h2>${list.length ? '<p class="mute" style="margin:0 0 6px">Easiest lanes</p>' + list.slice(0,5).map(([c,v]) => champRow(c,v,`${v[0]} games`)).join('') + '<p class="mute" style="margin:12px 0 6px">Hardest lanes</p>' + list.slice(-5).reverse().map(([c,v]) => champRow(c,v,`${v[0]} games`)).join('') : '<div class="empty">Not enough matchup games yet.</div>'}</div>`;
+    const list = Object.entries(me.vs).filter(([,v]) => v[0] >= st.min).map(([c]) => [c, mEst(st.me, c, role)]).sort((a,b) => b[1].p - a[1].p);
+    h += `<div class="card"><h2>${esc(CH[st.me].name)} ${rl}: ${fmt(me.w, me.g)} over ${me.g} games</h2>${list.length ? '<p class="mute" style="margin:0 0 6px">Easiest lanes</p>' + list.slice(0,5).map(([c,m]) => champRow(c,m,`${m.g} games${few(m.g)}`)).join('') + '<p class="mute" style="margin:12px 0 6px">Hardest lanes</p>' + list.slice(-5).reverse().map(([c,m]) => champRow(c,m,`${m.g} games${few(m.g)}`)).join('') : '<div class="empty">Not enough matchup games yet.</div>'}</div>`;
   }
   if (st.me) h += buildCard(me) + runesCard(me) + spellsCard(me);
   if (!st.me && !st.en) h += `<div class="card"><h2>How to use</h2><p class="note">Choose your lane, then tap a portrait. Pick the enemy laner to see the best counters, pick yourself to see your matchup winrate, best runes and best spells.</p></div>`;
@@ -387,7 +398,7 @@ function renderTier(){
 
 function servers(){ return STATS ? (STATS.platforms || [STATS.platform]).map(p => ({kr:'KR',euw1:'EUW',na1:'NA',me1:'ME',eun1:'EUNE',tr1:'TR',br1:'BR',jp1:'JP'}[p] || p.toUpperCase())).join(' + ') : ''; }
 function renderAbout(){
-  $('about').innerHTML = `<h2>About the numbers</h2>Winrates come from ranked solo/duo games on ${STATS ? esc(servers()) : 'Korea, EUW, NA and ME'} (${STATS ? esc(STATS.tiers.join(', ')) : 'Emerald and above'}), pulled from Riot's API by your own collector every few hours. Champions, runes and spells load live from Riot Data Dragon (version ${esc(V || '?')}), so new champions and rune changes appear automatically. Lists are sorted with small samples pulled toward 50%, so a 3–0 matchup doesn't top the chart. Recommended runes, spells and builds work like Blitz: only options at least 8% of players use count, and the best winrate among those wins. Lane Lab isn't endorsed by Riot Games.`;
+  $('about').innerHTML = `<h2>About the numbers</h2>Winrates come from ranked solo/duo games on ${STATS ? esc(servers()) : 'Korea, EUW, NA and ME'} (${STATS ? esc(STATS.tiers.join(', ')) : 'Emerald and above'}), pulled from Riot's API by your own collector every few hours. Champions, runes and spells load live from Riot Data Dragon (version ${esc(V || '?')}), so new champions and rune changes appear automatically. Matchup numbers are estimates: with few games they lean on what the two champions' overall winrates predict, and they follow the real result more as games pile up (halfway at 40 games), so an 8–2 fluke doesn't top the chart. Recommended runes, spells and builds work like Blitz: only options at least 8% of players use count, and the best winrate among those wins. Lane Lab isn't endorsed by Riot Games.`;
 }
 
 boot();

@@ -2,7 +2,7 @@ name: Collect ranked games
 
 on:
   schedule:
-    - cron: '17 */3 * * *'   # every 3 hours
+    - cron: '17 */3 * * *'   # every 3 hours; each run collects for about 2h45
   workflow_dispatch:          # lets you run it by hand from the Actions tab
 
 permissions:
@@ -15,24 +15,46 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # The collector's working files (every game counted so far) live on a separate
+      # "store" branch that is overwritten each run, so the repo doesn't grow forever.
+      - name: Load saved progress
+        run: |
+          if git fetch -q --depth=1 origin store; then
+            for f in agg.json seen.json state.json; do
+              git show "FETCH_HEAD:$f" > "/tmp/$f" && mv "/tmp/$f" "data/$f" || true
+            done
+          fi
+          ls -la data
       - name: Collect games from Riot
         env:
           RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
-          PLATFORMS: kr,euw1,na1,me1   # servers to read (kr = Korea)
-          TIERS: EMERALD,DIAMOND       # plus Master, Grandmaster, Challenger
-          MAX_MINUTES: 45
+          PLATFORMS: kr,euw1,na1,me1,vn2   # servers to read (kr = Korea, vn2 = Vietnam)
+          TIERS: EMERALD,DIAMOND           # plus Master, Grandmaster, Challenger
+          MAX_MINUTES: 160
         run: node collector/collect.mjs
       - name: Save results
         if: always()
         run: |
           git config user.name "lane-lab-bot"
           git config user.email "lane-lab-bot@users.noreply.github.com"
-          git add data
-          git diff --cached --quiet || git commit -m "Update stats $(date -u +'%Y-%m-%d %H:%M')"
-          git pull --rebase && git push
+          # 1. The numbers the app reads, on main
+          git rm -q --cached --ignore-unmatch data/agg.json data/seen.json data/state.json
+          git add data/stats.json 2>/dev/null || true
+          git diff --cached --quiet || git commit -q -m "Update stats $(date -u +'%Y-%m-%d %H:%M')"
+          git pull -q --rebase && git push -q
+          # 2. Working files, on the store branch (history replaced every time)
+          if [ -f data/agg.json ]; then
+            tmp=$(mktemp -d)
+            cp data/agg.json data/seen.json data/state.json "$tmp"/ 2>/dev/null || true
+            cd "$tmp"
+            git init -q -b store
+            git add .
+            git -c user.name=lane-lab-bot -c user.email=lane-lab-bot@users.noreply.github.com commit -q -m "Collector progress $(date -u +'%Y-%m-%d %H:%M')"
+            git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" store
+          fi

@@ -8,7 +8,7 @@ Pick your lane, your champion and the enemy laner. Lane Lab shows:
 - the recommended runes and summoner spells, plus the winrate of any you choose,
 - a tier list for each lane.
 
-The stats come from Emerald+ ranked solo/duo games on **Korea, EUW, NA and Middle East**, collected by Riot's official API every 3 hours. The big servers give far more games than ME alone, so the numbers are much more reliable.
+The stats come from Emerald+ ranked solo/duo games on **Korea, EUW, NA, Vietnam and Middle East**, collected by Riot's official API every 3 hours. The big servers give far more games than ME alone, so the numbers are much more reliable.
 
 **How "recommended" is picked (like Blitz):** an option only counts if at least 8% of players on that champion use it. Among those, the one with the best winrate wins. A rune page that went 5–0 can't top the list. Champions, runes and spells load live from Riot's Data Dragon, so new champions and patch changes appear automatically.
 
@@ -46,7 +46,7 @@ After a minute your app is live at `https://YOUR-USERNAME.github.io/lane-lab/`.
 
 ### 5. Run the first collection
 **Actions** tab → if asked, click **I understand my workflows, go ahead and enable them** → **Collect ranked games** → **Run workflow**.
-It runs for about 45 minutes. The four servers are read at the same time, so each run adds roughly 2,500–3,000 games (about 20,000 a day). After that it runs by itself every 3 hours.
+Each run collects for about 2 hours 45 minutes, reading the servers in parallel, then saves. It starts again every 3 hours, so it's close to non-stop: roughly 100,000 games a day. The first numbers appear after the first run finishes. (Public repos get GitHub Actions time for free.)
 
 ### 6. Add it to your iPhone
 Open your Pages link in **Safari** → tap **Share** → **Add to Home Screen**. It opens full screen like an app.
@@ -96,7 +96,8 @@ The bridge uses the League client's local API, the same way Blitz, Porofessor an
 ## Good to know
 - **More data = better numbers.** A matchup needs a few dozen games before its winrate means much. Lane Lab hides matchups under 10 games by default (you can change this in Settings). Small samples are also pulled toward 50% when sorting.
 - **New patch:** stats are kept per patch. Early in a patch, while the new one has fewer than 1,500 games, the app automatically combines it with the previous patch. You can pick a patch yourself in Settings.
-- **Choosing servers:** in `.github/workflows/collect.yml`, `PLATFORMS: kr,euw1,na1,me1` sets which servers are read. Other codes: `eun1` (EUNE), `tr1` (Turkey), `br1` (Brazil), `jp1` (Japan). Servers on different continents are read in parallel, so adding one from a new continent (for example `br1`) adds games without slowing the others down. To include lower ranks, change `TIERS` to `PLATINUM,EMERALD,DIAMOND`.
+- **Choosing servers:** in `.github/workflows/collect.yml`, `PLATFORMS: kr,euw1,na1,me1,vn2` sets which servers are read. Riot's speed limit is per region: Americas (`na1`, `br1`, `la1`, `la2`), Europe (`euw1`, `eun1`, `tr1`, `me1`), Asia (`kr`, `jp1`) and South-East Asia (`vn2`, `sg2`, `tw2`, `oc1`). All four regions are already used, so adding another server spreads the same speed over more servers rather than adding games. To include lower ranks, change `TIERS` to `PLATINUM,EMERALD,DIAMOND`.
+- **Where progress is kept:** the collector's working files (every game counted so far) are on a separate `store` branch that's overwritten each run, so your repo doesn't grow forever. Only `data/stats.json` is on `main`. Don't delete the `store` branch, or counting starts over.
 - **Builds fill in more slowly** than winrates: the build order comes from each game's timeline, which costs a second request per game.
 - **If a run fails** with "Riot refused the key", your development key expired. Make a new one and update the secret (step 3).
 - **Personal key vs production key:** a personal key has the same speed limits as the development key, it just doesn't expire. Only a production key (for public apps) is faster; with one, add `REQ_INTERVAL_MS: 100` under `env:` in the workflow.

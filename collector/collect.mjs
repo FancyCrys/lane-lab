@@ -10,7 +10,7 @@ import { addMatch, buildPublic, classifyItems, cmpPatch, pruneAgg } from './aggr
 
 const KEY = process.env.RIOT_API_KEY;
 // Busy servers give far more games. ME1 is included so your own server counts too.
-const PLATFORMS = (process.env.PLATFORMS || 'kr,euw1,na1,me1').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const PLATFORMS = (process.env.PLATFORMS || 'kr,euw1,na1,me1,vn2').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 const REGION_OF = {
   na1: 'americas', br1: 'americas', la1: 'americas', la2: 'americas',
   euw1: 'europe', eun1: 'europe', tr1: 'europe', ru: 'europe', me1: 'europe',
@@ -153,7 +153,7 @@ async function main() {
     for (const p of Object.keys(agg.patches)) if (!keep.includes(p)) delete agg.patches[p];
     pruneAgg(agg);
     await save('agg.json', agg);
-    await save('seen.json', [...seen].slice(-200000));
+    await save('seen.json', [...seen].slice(-1000000)); // a week of games at full speed
     await save('state.json', state);
     await save('stats.json', buildPublic(agg, {
       updated: new Date().toISOString(),

@@ -100,8 +100,11 @@ function To-Int($v) { $n = 0; if ([int]::TryParse([string]$v, [ref]$n)) { return
 function Get-MyAction($s) {
   $me = [int]$s.localPlayerCellId
   $next = $null
+  # While declaring intent (before bans), what you hover is your pick, not your ban.
+  $planning = [string]$s.timer.phase -eq 'PLANNING'
   foreach ($grp in @($s.actions)) { foreach ($a in @($grp)) {
     if ($null -eq $a -or [int]$a.actorCellId -ne $me -or $a.completed) { continue }
+    if ($planning -and $a.type -ne 'pick') { continue }
     if ($a.isInProgress) { return $a }
     if (-not $next) { $next = $a }
   } }
@@ -112,12 +115,15 @@ function Get-ChampSelect {
   $s = Invoke-Lcu 'GET' '/lol-champ-select/v1/session'
   if (-not $s) { return $null }
   $me = [int]$s.localPlayerCellId
-  $mine = @(); $theirs = @()
+  $mine = @(); $theirs = @(); $hover = @()
   foreach ($grp in @($s.actions)) { foreach ($a in @($grp)) {
-    if ($null -ne $a -and $a.type -eq 'ban' -and $a.completed -and [int]$a.championId -gt 0) {
-      if ($a.isAllyAction) { $mine += [int]$a.championId } else { $theirs += [int]$a.championId }
-    }
+    if ($null -eq $a -or $a.type -ne 'ban' -or [int]$a.championId -le 0) { continue }
+    if ($a.completed) { if ($a.isAllyAction) { $mine += [int]$a.championId } else { $theirs += [int]$a.championId } }
+    elseif ($a.isAllyAction -and $a.isInProgress) { $hover += [int]$a.championId }  # teammates hovering a ban
   } }
+  # Ranked reveals enemy bans only when the ban phase ends; the client lists them here.
+  foreach ($id in @($s.bans.myTeamBans)) { if ([int]$id -gt 0 -and $mine -notcontains [int]$id) { $mine += [int]$id } }
+  foreach ($id in @($s.bans.theirTeamBans)) { if ([int]$id -gt 0 -and $theirs -notcontains [int]$id) { $theirs += [int]$id } }
   $act = Get-MyAction $s
   $action = $null; $choices = @()
   if ($act) {
@@ -133,7 +139,7 @@ function Get-ChampSelect {
     choices = $choices
     myTeam = @(foreach ($p in @($s.myTeam)) { if ($null -ne $p) { [ordered]@{ cell = [int]$p.cellId; champ = [int]$p.championId; intent = [int]$p.championPickIntent; pos = [string]$p.assignedPosition; s1 = [int]$p.spell1Id; s2 = [int]$p.spell2Id } } })
     theirTeam = @(foreach ($p in @($s.theirTeam)) { if ($null -ne $p) { [ordered]@{ cell = [int]$p.cellId; champ = [int]$p.championId; pos = [string]$p.assignedPosition } } })
-    bans = [ordered]@{ mine = $mine; theirs = $theirs }
+    bans = [ordered]@{ mine = $mine; theirs = $theirs; hover = $hover }
     swaps = @(Get-Swaps $s)
   }
 }
@@ -287,6 +293,7 @@ body{padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-i
 .sb button.sent{color:var(--mute);border-style:dashed}
 .recs{background:linear-gradient(180deg,#14304f,#0f2036);border:1px solid var(--gold);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 .tagl{font:700 12px -apple-system,system-ui;color:var(--gold);letter-spacing:.06em;text-transform:uppercase}
+.cp .gm{font-size:10px;color:var(--mute);font-weight:400}.bans .hv{filter:none;opacity:.5;outline:1px dashed var(--gold)}
 .rrow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.rrow .cp img{width:64px;height:64px}.rrow .cp{font-size:13px;color:var(--ink)}
 h1{margin:0;font-size:26px;color:var(--gold2);letter-spacing:.01em}
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -435,6 +442,24 @@ const arr = x => Array.isArray(x) ? x : x == null ? [] : [x];
 const score = v => (v[1] + 10) / (v[0] + 20);
 const pct = v => (100 * v[1] / v[0]).toFixed(1) + '%';
 const tone = v => { const p = 100 * v[1] / v[0]; return p >= 51.5 ? 'good' : p <= 48.5 ? 'bad' : ''; };
+const tonep = p => p >= 0.515 ? 'good' : p <= 0.485 ? 'bad' : '';
+const pctp = p => (100 * p).toFixed(1) + '%';
+// Small samples lie. A matchup's estimate starts from what the two champions' overall strength predicts
+// and moves toward the matchup's own result as games pile up (40 games = halfway).
+const KM = 40, KC = 30;
+function strength(id, role){ const s = DATA && DATA[id] && DATA[id][role]; return s ? (s.w + KC * 0.5) / (s.g + KC) : 0.5; }
+// How champion c does against the rest of the enemy team (not the lane opponent): change vs its usual winrate.
+function teamDelta(c, role, enemies){
+  const s = DATA && DATA[c] && DATA[c][role]; if (!s || !s.team) return { d: 0, g: 0, n: 0 };
+  const base = strength(c, role); let d = 0, g = 0, n = 0;
+  for (const e of enemies) { const v = s.team[e]; if (!v) continue; d += (v[1] + 60 * base) / (v[0] + 60) - base; g += v[0]; n++; }
+  return { d, g, n };
+}
+function matchup(a, b, role){
+  const s = DATA && DATA[a] && DATA[a][role], v = (s && s.vs && s.vs[b]) || [0, 0];
+  const p0 = Math.min(0.62, Math.max(0.38, 0.5 + (strength(a, role) - 0.5) - (strength(b, role) - 0.5)));
+  return { p: (v[1] + KM * p0) / (v[0] + KM), g: v[0] };
+}
 function ranked(obj, base){ // same rule as the Lane Lab app: popular enough, then best winrate
   const all = Object.entries(obj || {}); const minG = Math.max(8, 0.08 * (base || 0));
   return all.filter(([,v]) => v[0] >= minG).sort((a,b) => score(b[1]) - score(a[1])).concat(all.filter(([,v]) => v[0] < minG).sort((a,b) => b[1][0] - a[1][0]));
@@ -461,7 +486,7 @@ function loadData(site){
       for (const p of use) for (const [cid, roles] of Object.entries(st.patches[p].champs)) for (const [role, s] of Object.entries(roles)) {
         const t = ((DATA[cid] ||= {})[role] ||= { g:0, w:0, bg:0 });
         t.g += s.g; t.w += s.w; t.bg += s.bg || 0;
-        for (const k of ['runes','spells','vs','start','core','boots','items']) for (const [x, v] of Object.entries(s[k] || {})) { const e = ((t[k] ||= {})[x] ||= [0,0]); e[0] += v[0]; e[1] += v[1]; }
+        for (const k of ['runes','spells','vs','team','start','core','boots','items']) for (const [x, v] of Object.entries(s[k] || {})) { const e = ((t[k] ||= {})[x] ||= [0,0]); e[0] += v[0]; e[1] += v[1]; }
       }
       csKey = ''; draw();
     }).catch(() => { DATA = null; });
@@ -470,7 +495,7 @@ function loadData(site){
 const img = (src, cls='', alt='') => src ? `<img class="${cls}" src="${src}" alt="${esc(alt)}">` : `<span class="ph"></span>`;
 function mainRole(cid){ const r = DATA && DATA[cid]; if (!r) return null; let best = null; for (const [k, s] of Object.entries(r)) if (!best || s.g > r[best].g) best = k; return best; }
 
-let csKey = '', csGridKey = '', sel = null, query = '', wasTurn = false, incKey = '';
+let csKey = '', csGridKey = '', sel = null, query = '', wasTurn = false, incKey = '', lastActId = null;
 function myRole(cs){
   const me = arr(cs.myTeam).find(p => p.cell === cs.me);
   const r = me && POS[me.pos];
@@ -512,22 +537,41 @@ function drawCS(cs){
   setIf('csMine', mineRows.join(''));
   setIf('csTheirs', arr(cs.theirTeam).map(p => row(p, true)).join(''));
   const bi = ids => arr(ids).map(id => CH[id] ? `<img src="${CH[id].img}" alt="${esc(CH[id].name)}">` : '').join('');
-  setIf('csBans', (arr(cs.bans && cs.bans.mine).length || arr(cs.bans && cs.bans.theirs).length) ? `<span>Bans ${bi(cs.bans.mine)}</span><span>${bi(cs.bans.theirs)}</span>` : '');
+  const B = cs.bans || {}, hv = arr(B.hover).map(id => CH[id] ? `<img class="hv" src="${CH[id].img}" alt="${esc(CH[id].name)} (hovered)">` : '').join('');
+  setIf('csBans', (arr(B.mine).length || arr(B.theirs).length || hv) ? `<span>Your bans ${bi(B.mine)}${hv}</span><span>${arr(B.theirs).length ? bi(B.theirs) + ' Their bans' : cs.phase === 'BAN_PICK' && !arr(B.theirs).length ? 'Their bans show after the ban phase' : ''}</span>` : (cs.phase === 'BAN_PICK' ? '<span>No bans yet</span>' : ''));
   // choose / lock
   if (act && arr(cs.choices).length) {
     const choices = arr(cs.choices).filter(id => CH[id]);
+    if (act.id !== lastActId) { sel = null; lastActId = act.id; } // new turn (ban -> pick): start fresh
     if (sel && !choices.includes(sel)) sel = null;
     const isBan = act.type === 'ban';
-    const gk = [act.type, act.now, choices.join(','), query, sel, role, opp, !!DATA, Object.keys(CH).length].join('|');
+    const gk = [act.type, act.now, choices.join(','), query, sel, role, opp, !!DATA, Object.keys(CH).length, arr(cs.theirTeam).map(p => p.champ).join(','), me.intent, me.champ].join('|');
     if (gk !== csGridKey) { csGridKey = gk;
       if (!$('csGrid')) $('csAct').innerHTML = `<div class="box"><div id="csRec"></div><h3 id="csH"></h3><input class="srch" id="csQ" type="search" placeholder="Search champions" autocomplete="off"><div class="cg" id="csGrid"></div><button class="lock" id="csLock"></button></div>`, $('csQ').value = query;
-      const rate = id => { const s = DATA && DATA[id] && DATA[id][role]; if (!s) return null; if (!isBan && opp && s.vs && s.vs[opp] && s.vs[opp][0] >= 8) return s.vs[opp]; return s.g >= 20 ? [s.g, s.w] : null; };
+      const myPick = me.champ || me.intent || 0, myName = CH[myPick] ? CH[myPick].name : '';
+      const enemies = arr(cs.theirTeam).map(p => p.champ).filter(x => x && x !== opp);
+      // Each champion's expected winrate in this situation (null = not enough data).
+      const ev = id => {
+        if (!DATA || !DATA[id] || !DATA[id][role]) return null;
+        const s = DATA[id][role];
+        if (isBan && myPick && DATA[myPick] && DATA[myPick][role] && id !== myPick) { const m = matchup(myPick, id, role); if (m.g >= 5) return { p: 1 - m.p, g: m.g, note: 'beats ' + myName, threat: 1 }; }
+        if (!isBan) { // lane matchup + the rest of their team
+          const m = opp ? matchup(id, opp, role) : null, lane = m && m.g >= 3;
+          const td = teamDelta(id, role, enemies);
+          if (!lane && s.g < 20) return null;
+          const p = Math.min(0.75, Math.max(0.25, (lane ? m.p : strength(id, role)) + td.d));
+          const sign = x => (x >= 0 ? '+' : '') + (100 * x).toFixed(1) + '%';
+          return { p, g: lane ? m.g : s.g, note: lane ? 'vs ' + (CH[opp] ? CH[opp].name : '') + (td.n ? ' · team ' + sign(td.d) : '') : td.n ? 'team ' + sign(td.d) : 'in ' + POSN[role] };
+        }
+        return s.g >= 20 ? { p: strength(id, role), g: s.g, note: 'in ' + POSN[role] } : null;
+      };
+      const key = id => { const x = ev(id); return x ? (x.threat ? 1 : 0) + x.p : -1; };
       let list = choices.filter(id => CH[id].name.toLowerCase().includes(query.toLowerCase()));
-      list.sort((a,b) => { const x = rate(a), y = rate(b); return (y ? score(y) : 0) - (x ? score(x) : 0) || CH[a].name.localeCompare(CH[b].name); });
-      const top = choices.filter(id => rate(id)).sort((a,b) => score(rate(b)) - score(rate(a))).slice(0, 3);
-      $('csRec').innerHTML = top.length ? `<div class="recs"><div class="tagl">${isBan ? 'Suggested bans' : 'Recommended for you'}</div><div class="rrow">${top.map(id => { const v = rate(id); return `<button class="cp" data-c="${id}" aria-pressed="${id === sel}">${img(CH[id].img, '', '')}${esc(CH[id].name)}<span class="w ${isBan ? '' : tone(v)}">${pct(v)}${!isBan && opp && CH[opp] && DATA[id][role].vs && DATA[id][role].vs[opp] && DATA[id][role].vs[opp][0] >= 8 ? ' vs ' + esc(CH[opp].name) : ''}</span></button>`; }).join('')}</div></div>` : (DATA ? '' : '<div class="sub">Loading Lane Lab data…</div>');
-      $('csH').textContent = isBan ? `All champions, strongest ${POSN[role]} first` : opp && CH[opp] ? `All champions, best into ${CH[opp].name} first` : `All champions, strongest ${POSN[role]} first`;
-      $('csGrid').innerHTML = list.map(id => { const v = rate(id); return `<button class="cp" data-c="${id}" aria-pressed="${id === sel}">${img(CH[id].img, '', '')}${esc(CH[id].name)}${v ? `<span class="w ${tone(v)}">${pct(v)}</span>` : ''}</button>`; }).join('') || '<div class="sub">No champions match.</div>';
+      list.sort((a,b) => key(b) - key(a) || CH[a].name.localeCompare(CH[b].name));
+      const top = choices.filter(id => ev(id)).sort((a,b) => key(b) - key(a)).slice(0, 3);
+      $('csRec').innerHTML = top.length ? `<div class="recs"><div class="tagl">${isBan ? (myName ? 'Suggested bans for ' + esc(myName) : 'Suggested bans') : 'Recommended for you'}</div><div class="rrow">${top.map(id => { const x = ev(id); return `<button class="cp" data-c="${id}" aria-pressed="${id === sel}">${img(CH[id].img, '', '')}${esc(CH[id].name)}<span class="w ${isBan ? (x.threat ? 'bad' : '') : tonep(x.p)}">${pctp(x.p)} ${esc(x.note)}</span><span class="gm">${x.g} games${x.g < 30 ? ' · few' : ''}</span></button>`; }).join('')}</div></div>` : (DATA ? '' : '<div class="sub">Loading Lane Lab data…</div>');
+      $('csH').textContent = isBan ? (myName ? `All champions, biggest threats to ${myName} first` : `All champions, strongest ${POSN[role]} first`) : opp && CH[opp] ? `All champions, best into ${CH[opp].name}${arr(cs.theirTeam).filter(p => p.champ && p.champ !== opp).length ? ' and their team' : ''} first` : `All champions, strongest ${POSN[role]} first`;
+      $('csGrid').innerHTML = list.map(id => { const x = ev(id); return `<button class="cp" data-c="${id}" aria-pressed="${id === sel}">${img(CH[id].img, '', '')}${esc(CH[id].name)}${x ? `<span class="w ${isBan ? '' : tonep(x.p)}">${pctp(x.p)}</span>` : ''}</button>`; }).join('') || '<div class="sub">No champions match.</div>';
       const L = $('csLock'); L.classList.toggle('ban', isBan);
       L.textContent = sel ? (act.now ? (isBan ? 'Ban ' : 'Lock in ') + CH[sel].name : 'Hovering ' + CH[sel].name + ' · wait for your turn') : (isBan ? 'Choose a champion to ban' : 'Choose your champion');
       L.disabled = !sel || !act.now;
@@ -536,8 +580,9 @@ function drawCS(cs){
   // runes, spells, build for your champion
   const champ = me.champ || (act && act.type === 'pick' ? sel : 0) || me.intent || 0;
   const s = champ && DATA && DATA[champ] && DATA[champ][role];
-  const sk = [champ, role, opp, !!s, Object.keys(PK).length, me.s1, me.s2].join('|');
-  if (sk !== csKey) { csKey = sk; $('csSet').innerHTML = champ && CH[champ] ? setupHtml(champ, role, opp, s, me) : ''; }
+  const foes = arr(cs.theirTeam).map(p => p.champ).filter(x => x && x !== opp);
+  const sk = [champ, role, opp, !!s, Object.keys(PK).length, me.s1, me.s2, foes.join(',')].join('|');
+  if (sk !== csKey) { csKey = sk; $('csSet').innerHTML = champ && CH[champ] ? setupHtml(champ, role, opp, s, me, foes) : ''; }
   mctx = { role, me: champ || 0, en: opp || 0 };
   if (autoSet && me.champ && autoDone !== me.champ && REC.champ == me.champ && (REC.runes || REC.spells)) { autoDone = me.champ; setTimeout(doAuto, 0); }
 }
@@ -549,12 +594,14 @@ async function doAuto(){
 }
 function setIf(id, html){ const e = $(id); if (e && e.__h !== html) { e.innerHTML = html; e.__h = html; } }
 let REC = {};
-function setupHtml(champ, role, opp, s, me){
+function setupHtml(champ, role, opp, s, me, foes){
   const name = CH[champ].name;
   if (!s) return `<div class="box"><h3>${esc(name)} ${esc(POSN[role])}</h3><div class="sub">${DATA ? 'No Lane Lab data for this champion in this lane yet.' : 'Loading Lane Lab data…'}</div></div>`;
   let h = `<div class="box"><h3>${esc(name)} ${esc(POSN[role])}</h3>`;
-  const v = opp && s.vs && s.vs[opp];
-  h += `<div class="wrline">${v && v[0] >= 5 ? `vs ${esc(CH[opp]?.name || '')}: <b class="${tone(v)}">${pct(v)}</b> over ${v[0]} games` : `Winrate: <b class="${tone([s.g,s.w])}">${pct([s.g,s.w])}</b> over ${s.g} games`}</div>`;
+  const m = opp ? matchup(champ, opp, role) : null;
+  h += `<div class="wrline">${m && m.g >= 3 ? `vs ${esc(CH[opp]?.name || '')}: <b class="${tonep(m.p)}">${pctp(m.p)}</b> expected · ${m.g} games${m.g < 30 ? ' (few, so partly estimated)' : ''}` : `Winrate: <b class="${tone([s.g,s.w])}">${pct([s.g,s.w])}</b> over ${s.g} games`}</div>`;
+  const td = teamDelta(champ, role, foes || []);
+  if (td.n) h += `<div class="wrline">Against the rest of their team: <b class="${td.d >= 0.005 ? 'good' : td.d <= -0.005 ? 'bad' : ''}">${td.d >= 0 ? '+' : ''}${(100 * td.d).toFixed(1)}%</b> <span style="font-size:12px">(${td.n} champion${td.n > 1 ? 's' : ''}, ${td.g} games)</span></div>`;
   REC = { champ, name, role };
   const rp = ranked(s.runes, s.g)[0];
   if (rp) { const [ps, pri, ss, sub, sh] = rp[0].split('-'); const p = pri.split('.');

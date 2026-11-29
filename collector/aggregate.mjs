@@ -95,7 +95,7 @@ export function skillKey(slots) {
 }
 
 // Adds one match into agg (mutates). Returns true if counted.
-// agg shape: { patches: { [patch]: { games, champs: { [champId]: { [role]: { g, w, runes, spells, vs, start, core, boots, items, skills } } } } } }
+// agg shape: { patches: { [patch]: { games, champs: { [champId]: { [role]: { g, w, runes, spells, vs, team, start, core, boots, items, skills } } } } } }
 export function addMatch(agg, match, timeline = null, items = null) {
   const info = match && match.info;
   if (!info || info.queueId !== 420) return false;
@@ -122,6 +122,8 @@ export function addMatch(agg, match, timeline = null, items = null) {
     bump(s.spells, spellKey(p.summoner1Id, p.summoner2Id), p.win);
     const opp = (byRole[role] || []).find(o => o.teamId !== p.teamId);
     if (opp) bump(s.vs, opp.championId, p.win);
+    // against every enemy, not just the lane opponent (for "good into their whole team")
+    for (const o of parts) if (o.teamId !== p.teamId && ROLES.includes(o.teamPosition)) bump(s.team || (s.team = {}), o.championId, p.win);
     const b = tl[p.participantId];
     if (b) {
       s.bg = (s.bg || 0) + 1; // games with build data
@@ -153,7 +155,7 @@ export function buildPublic(agg, meta) {
     for (const [cid, roles] of Object.entries(P.champs)) {
       for (const [role, s] of Object.entries(roles)) {
         if (s.g < 5) continue;
-        const o = { g: s.g, w: s.w, runes: top(s.runes, 12), spells: top(s.spells, 8), vs: Object.fromEntries(Object.entries(s.vs).filter(([, v]) => v[0] >= 2)) };
+        const o = { g: s.g, w: s.w, runes: top(s.runes, 12), spells: top(s.spells, 8), vs: Object.fromEntries(Object.entries(s.vs).filter(([, v]) => v[0] >= 2)), team: Object.fromEntries(Object.entries(s.team || {}).filter(([, v]) => v[0] >= 3)) };
         if (s.bg) Object.assign(o, { bg: s.bg, start: top(s.start || {}, 6), core: top(s.core || {}, 10), boots: top(s.boots || {}, 6), items: top(s.items || {}, 16), skills: top(s.skills || {}, 5) });
         (champs[cid] || (champs[cid] = {}))[role] = o;
       }

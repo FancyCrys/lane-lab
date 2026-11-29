@@ -1,0 +1,5 @@
+# Collector working files: kept on the 'store' branch, not here
+data/agg.json
+data/seen.json
+data/state.json
+bridge/bridge-config.json
