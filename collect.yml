@@ -1,0 +1,38 @@
+name: Collect ranked games
+
+on:
+  schedule:
+    - cron: '17 */3 * * *'   # every 3 hours
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: write
+
+concurrency:
+  group: collect
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Collect games from Riot
+        env:
+          RIOT_API_KEY: ${{ secrets.RIOT_API_KEY }}
+          PLATFORMS: kr,euw1,na1,me1   # servers to read (kr = Korea)
+          TIERS: EMERALD,DIAMOND       # plus Master, Grandmaster, Challenger
+          MAX_MINUTES: 45
+        run: node collector/collect.mjs
+      - name: Save results
+        if: always()
+        run: |
+          git config user.name "lane-lab-bot"
+          git config user.email "lane-lab-bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || git commit -m "Update stats $(date -u +'%Y-%m-%d %H:%M')"
+          git pull --rebase && git push

@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lane Lab</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Lane Lab">
+<meta name="theme-color" content="#091428">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a Hextech scouting report, quick to read between queue pops
+   IDEA: the champ-select screen: two portraits facing off across a lane
+   PICTURE: the face-off card with the big matchup winrate between portraits
+   COLOUR and TYPE: deep navy, Hextech gold, teal for good, red for bad; Barlow Condensed + Inter
+   LAYOUT: one column for a phone, bottom tab bar, sheets for picking */
+:root{--bg:#010a13;--panel:#091428;--panel2:#0f2036;--line:#1e2d40;--gold:#c8aa6e;--gold2:#f0e6d2;--ink:#e8eef5;--mute:#8a9bb0;--good:#0ac8b9;--bad:#e84057;--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+body{padding:env(safe-area-inset-top,0) 0 calc(76px + var(--safe-b))}
+h1,h2,.big,.tab,.cond{font-family:"Barlow Condensed",Inter,sans-serif;letter-spacing:.01em}
+h1{font-size:28px;margin:0;white-space:nowrap;flex:none;color:var(--gold2);line-height:1.05}
+h2{font-size:20px;margin:0 0 10px;color:var(--gold)}
+header{padding:16px 16px 6px;display:flex;align-items:end;justify-content:space-between;gap:10px}
+.meta{font-size:13px;color:var(--mute);text-align:right}
+main{padding:0 12px;max-width:640px;margin:0 auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0}
+.roles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin:8px 0}
+.roles button,.chip{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--mute);font:600 14px Inter,sans-serif}
+.roles button[aria-pressed=true],.chip[aria-pressed=true]{border-color:var(--gold);color:var(--gold2);background:var(--panel2)}
+button{cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.face{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;background:linear-gradient(180deg,#0f2036,#091428);border:1px solid var(--gold);border-radius:16px;padding:16px 10px}
+.slot{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;color:var(--ink);font:600 15px Inter,sans-serif;padding:4px}
+.slot .por{width:84px;height:84px;border-radius:50%;border:2px solid var(--gold);background:#06101e center/cover;display:grid;place-items:center;color:var(--mute);font-size:30px;box-shadow:0 0 0 4px #091428,0 0 18px #c8aa6e33}
+.slot.enemy .por{border-color:var(--bad);box-shadow:0 0 0 4px #091428,0 0 18px #e8405733}
+.slot small{color:var(--mute);font-weight:500;font-size:13px}
+.vs{text-align:center;min-width:92px}
+.big{font-size:44px;font-weight:700;line-height:1}
+.vs .lbl{font-size:13px;color:var(--mute)}
+.good{color:var(--good)}.bad{color:var(--bad)}.even{color:var(--gold2)}
+.row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.row img,.ico{width:40px;height:40px;border-radius:8px;flex:none;background:#06101e}
+.row .nm{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .nm small{display:block;color:var(--mute);font-weight:400;font-size:13px}
+.wr{font:700 20px "Barlow Condensed",sans-serif;text-align:right;white-space:nowrap}
+.bar{height:6px;border-radius:3px;background:var(--line);margin-top:4px;overflow:hidden}.bar i{display:block;height:100%}
+.rowbtn{width:100%;background:none;border:0;color:inherit;text-align:left;font:inherit;padding:0}
+.trees{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 10px}
+.tree{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:#06101e;padding:6px}
+.tree[aria-pressed=true]{border-color:var(--gold);background:var(--panel2)}
+.tree img{width:100%;height:100%}
+.keys{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.key{width:56px;height:56px;border-radius:50%;border:1px solid var(--line);background:#06101e;padding:2px;opacity:.55}
+.key[aria-pressed=true]{border-color:var(--gold);opacity:1;box-shadow:0 0 12px #c8aa6e55}
+.key img{width:100%;height:100%}
+.result{display:flex;justify-content:space-between;align-items:baseline;background:var(--panel2);border-radius:10px;padding:10px 12px;margin:8px 0}
+.page{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.page img{width:26px;height:26px;border-radius:50%;background:#06101e}.page img.ks{width:36px;height:36px}
+.page .shard{font-size:12px;color:var(--mute);margin-left:4px}
+.spells{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px;margin-bottom:8px}
+.spell{aspect-ratio:1;border-radius:10px;border:1px solid var(--line);background:#06101e;padding:0;overflow:hidden;opacity:.55}
+.spell[aria-pressed=true]{border:2px solid var(--gold);opacity:1}
+.spell img{width:100%;height:100%;display:block}
+.mute{color:var(--mute);font-size:14px}
+.empty{color:var(--mute);font-size:14px;padding:6px 0}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+select,input{font:16px Inter,sans-serif;background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px}
+nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:#010a13ee;backdrop-filter:blur(10px);border-top:1px solid var(--line);padding-bottom:var(--safe-b);z-index:5}
+.tab{background:none;border:0;color:var(--mute);font-size:17px;font-weight:600;min-height:60px}
+.tab[aria-current=page]{color:var(--gold2);box-shadow:inset 0 2px 0 var(--gold)}
+.sheet{position:fixed;inset:0;background:var(--bg);z-index:10;display:none;flex-direction:column;padding-top:env(safe-area-inset-top,0)}
+.sheet.open{display:flex}
+.sheet .top{display:flex;gap:8px;padding:12px;border-bottom:1px solid var(--line)}
+.sheet input{flex:1}
+.close{min-width:72px;background:var(--panel2);color:var(--gold2);border:1px solid var(--line);border-radius:10px;font:600 15px Inter}
+.grid{overflow:auto;padding:12px 12px calc(20px + var(--safe-b));display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:10px;align-content:start}
+.pick{background:none;border:0;color:var(--ink);font:500 12px Inter;display:flex;flex-direction:column;align-items:center;gap:4px;padding:0}
+.pick img{width:64px;height:64px;border-radius:12px;border:1px solid var(--line)}
+.pick small{color:var(--mute);font-size:11px}
+.view{display:none}.view.on{display:block}
+.rec{background:linear-gradient(180deg,#14304f,#0f2036);border:1px solid var(--gold);border-radius:12px;padding:10px 12px;margin:4px 0 10px}
+.rec .tag{font:700 12px Inter;color:var(--gold);letter-spacing:.06em;text-transform:uppercase}
+.rec .line{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
+.rec .line>:first-child{flex:1;min-width:0}.stat{text-align:right;white-space:nowrap;flex:none}.stat small{display:block;color:var(--mute);font:400 12px Inter}
+.items{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.items img{width:36px;height:36px;border-radius:8px;border:1px solid var(--line);background:#06101e}
+.items .ar{color:var(--mute);font-size:13px}
+.sk{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:7px;background:var(--panel2);border:1px solid var(--line);font:700 15px "Barlow Condensed";color:var(--gold2)}
+.sub{color:var(--mute);font-size:13px;margin:12px 0 4px}
+.note{font-size:13px;color:var(--mute);line-height:1.5}
+a{color:var(--gold)}
+.qbtn{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--gold);border-radius:18px;color:var(--gold2);text-decoration:none;font:600 14px Inter,sans-serif}.qbtn[hidden]{display:none}
+@media (prefers-reduced-motion:no-preference){.card,.face{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<header><div style="display:flex;align-items:center;gap:10px;flex:none"><h1>Lane Lab</h1><a id="qBtn" class="qbtn" hidden>Queue</a></div><div class="meta" id="meta">Loading…</div></header>
+<main>
+  <section class="view on" id="v-match">
+    <div class="roles" id="roles"></div>
+    <div class="face">
+      <button class="slot" id="slotMe"><span class="por" id="porMe">+</span><span id="nmMe">Your champion</span><small>You</small></button>
+      <div class="vs" id="vsBox"><div class="big even">VS</div><div class="lbl">pick both</div></div>
+      <button class="slot enemy" id="slotEn"><span class="por" id="porEn">+</span><span id="nmEn">Enemy laner</span><small>Enemy</small></button>
+    </div>
+    <div id="matchCards"></div>
+  </section>
+  <section class="view" id="v-tier">
+    <div class="roles" id="roles2"></div>
+    <div class="card"><h2 id="tierTitle">Tier list</h2><div id="tierList"></div></div>
+  </section>
+  <section class="view" id="v-set">
+    <div class="card">
+      <h2>Data settings</h2>
+      <div class="ctrl" style="margin-bottom:10px"><label class="mute" for="patchSel">Patch</label><select id="patchSel"></select></div>
+      <div class="ctrl"><label class="mute" for="minSel">Ignore matchups under</label><select id="minSel"><option>5</option><option>10</option><option>20</option><option>50</option><option>100</option></select><span class="mute">games</span></div>
+    </div>
+    <div class="card">
+      <h2>Accept games from your phone</h2>
+      <p class="note" style="margin-top:0">Run Lane Lab Bridge on your PC, then paste the link it shows. A Queue button appears at the top of this app.</p>
+      <input id="bridgeUrl" type="url" inputmode="url" autocomplete="off" placeholder="http://192.168.1.20:8710/?k=..." style="width:100%">
+    </div>
+    <div class="card note" id="about"></div>
+  </section>
+</main>
+<nav>
+  <button class="tab" data-v="match" aria-current="page">Matchup</button>
+  <button class="tab" data-v="tier">Tier list</button>
+  <button class="tab" data-v="set">Settings</button>
+</nav>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Pick a champion">
+  <div class="top"><input id="search" type="search" placeholder="Search champions" autocomplete="off"><button class="close" id="closeSheet">Close</button></div>
+  <div class="grid" id="grid"></div>
+</div>
+<script>
+{
+const DD = 'https://ddragon.leagueoflegends.com';
+const ROLES = [['TOP','Top'],['JUNGLE','Jungle'],['MIDDLE','Mid'],['BOTTOM','Bot'],['UTILITY','Support']];
+const SHARDS = {5008:'Adaptive',5005:'Atk speed',5007:'Haste',5001:'HP scaling',5011:'Health',5013:'Tenacity',5010:'Move speed',5002:'Armor',5003:'MR'};
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = (w,g) => g ? (100*w/g) : 0;
+const fmt = (w,g) => pct(w,g).toFixed(1) + '%';
+const cls = (w,g) => { const p = pct(w,g); return p >= 51.5 ? 'good' : p <= 48.5 ? 'bad' : 'even'; };
+const score = v => (v[1] + 10) / (v[0] + 20); // pulls small samples toward 50%
+// Blitz-style pick: only options that enough players use, then the best winrate among them.
+// base = how many games the champion has, so "enough" means at least 8% of them (and 8 games).
+function ranked(obj, base){
+  const all = Object.entries(obj || {});
+  if (!all.length) return [];
+  const minG = Math.max(8, 0.08 * (base || 0));
+  const ok = all.filter(([,v]) => v[0] >= minG).sort((a,b) => score(b[1]) - score(a[1]));
+  const rest = all.filter(([,v]) => v[0] < minG).sort((a,b) => b[1][0] - a[1][0]);
+  return ok.concat(rest);
+}
+const prate = (g, base) => base ? Math.round(100 * g / base) + '% pick' : g + ' games';
+const store = { get(k,d){ try { const v = localStorage.getItem('ll_'+k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+                set(k,v){ try { localStorage.setItem('ll_'+k, JSON.stringify(v)); } catch {} } };
+
+let V, CH = {}, TREES = [], PERK = {}, SP = {}, IT = {}, STATS = null;
+const st = Object.assign({ role:'MIDDLE', me:null, en:null, ks:null, sub:null, spells:[], patch:'auto', min:10, view:'match' }, store.get('state', {}));
+const save = () => store.set('state', st);
+
+async function j(u){ const r = await fetch(u); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
+
+async function boot(){
+  try {
+    V = (await j(DD + '/api/versions.json'))[0];
+    const [c, r, s, it] = await Promise.all([
+      j(`${DD}/cdn/${V}/data/en_US/champion.json`), j(`${DD}/cdn/${V}/data/en_US/runesReforged.json`), j(`${DD}/cdn/${V}/data/en_US/summoner.json`), j(`${DD}/cdn/${V}/data/en_US/item.json`)]);
+    for (const x of Object.values(c.data)) CH[x.key] = { name:x.name, img:`${DD}/cdn/${V}/img/champion/${x.image.full}` };
+    TREES = r;
+    for (const t of r) { PERK[t.id] = { name:t.name, img:`${DD}/cdn/img/${t.icon}` }; for (const sl of t.slots) for (const p of sl.runes) PERK[p.id] = { name:p.name, img:`${DD}/cdn/img/${p.icon}` }; }
+    for (const [id, x] of Object.entries(it.data)) IT[id] = { name:x.name, img:`${DD}/cdn/${V}/img/item/${x.image.full}` };
+    for (const x of Object.values(s.data)) if (x.modes.includes('CLASSIC')) SP[x.key] = { name:x.name, img:`${DD}/cdn/${V}/img/spell/${x.image.full}` };
+  } catch (e) { $('meta').textContent = 'Could not reach Riot Data Dragon. Check your connection.'; return; }
+  try { STATS = await j('data/stats.json?t=' + Date.now()); } catch { STATS = null; }
+  setupControls();
+  render();
+}
+
+function patches(){ return STATS ? Object.keys(STATS.patches).sort((a,b) => { const [a1,a2]=a.split('.').map(Number),[b1,b2]=b.split('.').map(Number); return b1-a1||b2-a2; }) : []; }
+function merge(a, b){ // adds stats object b into a
+  for (const [cid, roles] of Object.entries(b)) for (const [role, s] of Object.entries(roles)) {
+    const t = ((a[cid] ||= {})[role] ||= { g:0, w:0, bg:0, runes:{}, spells:{}, vs:{}, start:{}, core:{}, boots:{}, items:{}, skills:{} });
+    t.g += s.g; t.w += s.w; t.bg += s.bg || 0;
+    for (const k of ['runes','spells','vs','start','core','boots','items','skills']) for (const [x, v] of Object.entries(s[k] || {})) { const e = (t[k][x] ||= [0,0]); e[0] += v[0]; e[1] += v[1]; }
+  }
+  return a;
+}
+let DATA = {}, GAMES = 0, PLABEL = '';
+function pickData(){
+  const ps = patches(); DATA = {}; GAMES = 0;
+  if (!ps.length) { PLABEL = ''; return; }
+  let use = st.patch;
+  if (use === 'auto') use = STATS.patches[ps[0]].games >= 1500 || ps.length === 1 ? ps[0] : 'both';
+  const list = use === 'both' ? ps : ps.includes(use) ? [use] : [ps[0]];
+  for (const p of list) { merge(DATA, STATS.patches[p].champs); GAMES += STATS.patches[p].games; }
+  PLABEL = list.join(' + ');
+}
+const S = (cid, role) => DATA[cid] && DATA[cid][role];
+
+function setupControls(){
+  const roleHtml = ROLES.map(([k,l]) => `<button data-r="${k}" aria-pressed="${st.role===k}">${l}</button>`).join('');
+  for (const id of ['roles','roles2']) {
+    $(id).innerHTML = roleHtml;
+    $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; st.role = b.dataset.r; save(); render(); });
+  }
+  const ps = patches();
+  $('patchSel').innerHTML = `<option value="auto">Latest (auto)</option>` + ps.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('') + (ps.length > 1 ? `<option value="both">Both patches</option>` : '');
+  $('patchSel').value = st.patch; if ($('patchSel').value !== st.patch) $('patchSel').value = 'auto';
+  $('patchSel').onchange = e => { st.patch = e.target.value; save(); render(); };
+  $('minSel').value = String(st.min);
+  $('minSel').onchange = e => { st.min = Number(e.target.value); save(); render(); };
+  $('bridgeUrl').value = st.bridge || '';
+  $('bridgeUrl').onchange = e => { const v = e.target.value.trim(); st.bridge = /^https?:\/\//i.test(v) ? v : ''; e.target.value = st.bridge; save(); render(); };
+  $('slotMe').onclick = () => openSheet('me');
+  $('slotEn').onclick = () => openSheet('en');
+  $('closeSheet').onclick = closeSheet;
+  $('search').oninput = drawGrid;
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => { st.view = t.dataset.v; save(); render(); window.scrollTo(0,0); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+}
+
+let target = 'me';
+function openSheet(t){ target = t; $('search').value = ''; $('sheet').classList.add('open'); drawGrid(); }
+function closeSheet(){ $('sheet').classList.remove('open'); }
+function drawGrid(){
+  const q = $('search').value.trim().toLowerCase();
+  const ids = Object.keys(CH).filter(id => CH[id].name.toLowerCase().includes(q));
+  const g = id => (S(id, st.role) || {g:0}).g;
+  ids.sort((a,b) => g(b) - g(a) || CH[a].name.localeCompare(CH[b].name));
+  $('grid').innerHTML = (`<button class="pick" data-id=""><span style="width:64px;height:64px;border-radius:12px;border:1px dashed var(--line);display:grid;place-items:center;color:var(--mute)">None</span>Clear</button>`) +
+    ids.map(id => `<button class="pick" data-id="${id}"><img loading="lazy" src="${CH[id].img}" alt="">${esc(CH[id].name)}${g(id) ? `<small>${g(id)} games</small>` : ''}</button>`).join('');
+  $('grid').onclick = e => { const b = e.target.closest('.pick'); if (!b) return; st[target] = b.dataset.id || null; if (target === 'me') { st.ks = null; st.sub = null; st.spells = []; } save(); closeSheet(); render(); };
+}
+
+function champRow(id, v, sub){
+  const c = CH[id]; if (!c) return '';
+  return `<div class="row"><img src="${c.img}" alt=""><div class="nm">${esc(c.name)}<small>${esc(sub)}</small><div class="bar"><i style="width:${Math.min(100, Math.max(0,(pct(v[1],v[0])-35)/30*100))}%;background:var(--${cls(v[1],v[0])==='bad'?'bad':cls(v[1],v[0])==='good'?'good':'gold'})"></i></div></div><div class="wr ${cls(v[1],v[0])}">${fmt(v[1],v[0])}</div></div>`;
+}
+
+function render(){
+  pickData();
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === 'v-' + st.view));
+  document.querySelectorAll('.tab').forEach(t => { if (t.dataset.v === st.view) t.setAttribute('aria-current','page'); else t.removeAttribute('aria-current'); });
+  document.querySelectorAll('.roles button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === st.role));
+  if (STATS && GAMES) {
+    const h = Math.max(0, Math.round((Date.now() - new Date(STATS.updated)) / 36e5));
+    $('meta').textContent = `${GAMES.toLocaleString()} games · ${esc(servers())} · patch ${PLABEL} · ${h < 1 ? 'updated just now' : `updated ${h}h ago`}`;
+  } else $('meta').textContent = 'No stats collected yet';
+  const q = $('qBtn'); if (st.bridge) { q.href = st.bridge; q.hidden = false; } else q.hidden = true;
+  renderMatch(); renderTier(); renderAbout();
+}
+
+function slot(which){
+  const id = st[which], c = id && CH[id];
+  $(which === 'me' ? 'porMe' : 'porEn').style.backgroundImage = c ? `url("${c.img}")` : '';
+  $(which === 'me' ? 'porMe' : 'porEn').textContent = c ? '' : '+';
+  $(which === 'me' ? 'nmMe' : 'nmEn').textContent = c ? c.name : which === 'me' ? 'Your champion' : 'Enemy laner';
+}
+
+function renderMatch(){
+  slot('me'); slot('en');
+  const role = st.role, rl = ROLES.find(r => r[0] === role)[1];
+  const me = st.me && S(st.me, role);
+  let vs = '<div class="big even">VS</div><div class="lbl">pick both</div>';
+  if (st.me && st.en) {
+    const v = me && me.vs[st.en];
+    vs = v && v[0] >= 1 ? `<div class="big ${cls(v[1],v[0])}">${fmt(v[1],v[0])}</div><div class="lbl">${v[0]} games</div>` : `<div class="big even">—</div><div class="lbl">no games yet</div>`;
+  }
+  $('vsBox').innerHTML = vs;
+  let h = '';
+  if (!STATS || !GAMES) h += `<div class="card"><h2>Waiting for data</h2><p class="note">Champions, runes and spells are live from Riot. Winrates appear after the collector's first run (see README). This page refreshes its numbers each time you open it.</p></div>`;
+  if (st.en) {
+    const list = [];
+    for (const [cid, roles] of Object.entries(DATA)) { if (cid === st.en) continue; const s = roles[role]; const v = s && s.vs[st.en]; if (v && v[0] >= st.min) list.push([cid, v]); }
+    list.sort((a,b) => score(b[1]) - score(a[1]));
+    h += `<div class="card"><h2>Best picks into ${esc(CH[st.en]?.name || '')}</h2>${list.length ? list.slice(0,8).map(([c,v]) => `<button class="rowbtn" data-me="${c}">${champRow(c, v, `${v[0]} games ${rl}`)}</button>`).join('') : `<div class="empty">Not enough ${rl} games against this champion yet.</div>`}</div>`;
+    if (list.length > 8) h += `<div class="card"><h2>Avoid</h2>${list.slice(-5).reverse().map(([c,v]) => champRow(c, v, `${v[0]} games`)).join('')}</div>`;
+  }
+  if (st.me && !st.en && me) {
+    const list = Object.entries(me.vs).filter(([,v]) => v[0] >= st.min).sort((a,b) => score(b[1]) - score(a[1]));
+    h += `<div class="card"><h2>${esc(CH[st.me].name)} ${rl}: ${fmt(me.w, me.g)} over ${me.g} games</h2>${list.length ? '<p class="mute" style="margin:0 0 6px">Easiest lanes</p>' + list.slice(0,5).map(([c,v]) => champRow(c,v,`${v[0]} games`)).join('') + '<p class="mute" style="margin:12px 0 6px">Hardest lanes</p>' + list.slice(-5).reverse().map(([c,v]) => champRow(c,v,`${v[0]} games`)).join('') : '<div class="empty">Not enough matchup games yet.</div>'}</div>`;
+  }
+  if (st.me) h += buildCard(me) + runesCard(me) + spellsCard(me);
+  if (!st.me && !st.en) h += `<div class="card"><h2>How to use</h2><p class="note">Choose your lane, then tap a portrait. Pick the enemy laner to see the best counters, pick yourself to see your matchup winrate, best runes and best spells.</p></div>`;
+  $('matchCards').innerHTML = h;
+  $('matchCards').onclick = onMatchClick;
+}
+
+function runeAgg(me){ // keystone+secondary tree winrates, and full pages
+  const ks = {}, pages = [];
+  if (me) for (const [k, v] of Object.entries(me.runes)) {
+    const [, pri, sub] = k.split('-'); const key = pri.split('.')[0] + '|' + sub;
+    const e = (ks[key] ||= [0,0]); e[0] += v[0]; e[1] += v[1]; pages.push([k, v]);
+  }
+  pages.sort((a,b) => b[1][0] - a[1][0]);
+  return { ks, pages };
+}
+function pageHtml(k){
+  const [ps, pri, ss, sub, sh] = k.split('-');
+  const im = (id, c='') => PERK[id] ? `<img class="${c}" src="${PERK[id].img}" alt="${esc(PERK[id].name)}" title="${esc(PERK[id].name)}">` : '';
+  const p = pri.split('.');
+  return `<div class="page">${im(p[0],'ks')}${p.slice(1).map(x => im(x)).join('')}<span style="width:6px"></span>${sub.split('.').map(x => im(x)).join('')}<span class="shard">${sh.split('.').map(x => SHARDS[x] || '').filter(Boolean).join(' · ')}</span></div>`;
+}
+function runesCard(me){
+  const { ks } = runeAgg(me);
+  const tree = TREES.find(t => t.slots[0].runes.some(r => r.id === Number(st.ks))) || null;
+  const priT = tree ? tree.id : (st.priT || TREES[0].id);
+  const T = TREES.find(t => t.id === priT);
+  let h = `<div class="card"><h2>Runes</h2><div class="mute">Keystone</div><div class="trees" data-k="pri">${TREES.map(t => `<button class="tree" data-t="${t.id}" aria-pressed="${t.id===priT}" aria-label="${esc(t.name)}"><img src="${PERK[t.id].img}" alt=""></button>`).join('')}</div>`;
+  h += `<div class="keys">${T.slots[0].runes.map(r => `<button class="key" data-ks="${r.id}" aria-pressed="${String(r.id)===String(st.ks)}" aria-label="${esc(r.name)}"><img src="${PERK[r.id].img}" alt=""></button>`).join('')}</div>`;
+  h += `<div class="mute">Secondary tree</div><div class="trees" data-k="sub">${TREES.filter(t => t.id !== priT).map(t => `<button class="tree" data-sub="${t.id}" aria-pressed="${String(t.id)===String(st.sub)}" aria-label="${esc(t.name)}"><img src="${PERK[t.id].img}" alt=""></button>`).join('')}</div>`;
+  if (st.ks) {
+    let v = [0,0];
+    for (const [k, x] of Object.entries(ks)) { const [a, b] = k.split('|'); if (a === String(st.ks) && (!st.sub || b === String(st.sub))) { v[0] += x[0]; v[1] += x[1]; } }
+    h += `<div class="result"><span>${esc(PERK[st.ks].name)}${st.sub ? ' + ' + esc(PERK[st.sub].name) : ''}</span><span class="wr ${v[0] ? cls(v[1],v[0]) : ''}">${v[0] ? fmt(v[1],v[0]) + ` <small class="mute">${v[0]} g</small>` : '<small class="mute">no games</small>'}</span></div>`;
+  }
+  const rp = me ? ranked(me.runes, me.g) : [];
+  if (rp.length) h = h.replace('<h2>Runes</h2><div class="mute">Keystone</div>', `<h2>Runes</h2><div class="rec"><span class="tag">Recommended</span><div class="line">${pageHtml(rp[0][0])}<div class="stat wr ${cls(rp[0][1][1],rp[0][1][0])}">${fmt(rp[0][1][1],rp[0][1][0])}<small>${prate(rp[0][1][0], me.g)}</small></div></div></div><div class="mute">Check any keystone</div>`);
+  h += `<div class="mute" style="margin-top:10px">Other popular pages</div>` + (rp.length > 1 ? rp.slice(1,4).map(([k,v]) => `<button class="rowbtn" data-page="${esc(k)}"><div class="row">${pageHtml(k)}<div class="nm"></div><div class="wr ${cls(v[1],v[0])}">${fmt(v[1],v[0])}<small class="mute" style="display:block;font:400 12px Inter">${prate(v[0], me.g)}</small></div></div></button>`).join('') : '<div class="empty">No other rune pages for this champion in this lane yet.</div>');
+  return h + '</div>';
+}
+function spellsCard(me){
+  let h = `<div class="card"><h2>Summoner spells</h2><div class="spells">${Object.entries(SP).map(([id,s]) => `<button class="spell" data-sp="${id}" aria-pressed="${st.spells.includes(id)}" aria-label="${esc(s.name)}"><img src="${s.img}" alt=""></button>`).join('')}</div>`;
+  if (st.spells.length === 2) {
+    const k = [...st.spells].map(Number).sort((a,b) => a-b).join('.'); const v = me && me.spells[k];
+    h += `<div class="result"><span>${st.spells.map(x => esc(SP[x]?.name || '')).join(' + ')}</span><span class="wr ${v ? cls(v[1],v[0]) : ''}">${v ? fmt(v[1],v[0]) + ` <small class="mute">${v[0]} g</small>` : '<small class="mute">no games</small>'}</span></div>`;
+  } else h += `<p class="mute" style="margin:4px 0">Tap two spells to see their winrate.</p>`;
+  const top = me ? ranked(me.spells, me.g).slice(0,3) : [];
+  h += `<div class="mute" style="margin-top:10px">Best spells</div>` + (top.length ? top.map(([k,v], i) => `<button class="rowbtn" data-sps="${k}"><div class="row">${k.split('.').map(x => SP[x] ? `<img class="ico" src="${SP[x].img}" alt="">` : '').join('')}<div class="nm">${i === 0 ? '<span class="tag" style="font:700 11px Inter;color:var(--gold);letter-spacing:.06em">RECOMMENDED</span><br>' : ''}${k.split('.').map(x => esc(SP[x]?.name || x)).join(' + ')}<small>${prate(v[0], me.g)}</small></div><div class="wr ${cls(v[1],v[0])}">${fmt(v[1],v[0])}</div></div></button>`).join('') : '<div class="empty">No spell data yet.</div>');
+  return h + '</div>';
+}
+function itemsHtml(key, arrows){
+  return `<div class="items">${String(key).split('.').map(x => IT[x] ? `<img src="${IT[x].img}" alt="${esc(IT[x].name)}" title="${esc(IT[x].name)}">` : '').join(arrows ? '<span class="ar">›</span>' : '')}</div>`;
+}
+function wrStat(v, base){ return `<div class="stat wr ${cls(v[1],v[0])}">${fmt(v[1],v[0])}<small>${prate(v[0], base)}</small></div>`; }
+function buildCard(me){
+  if (!me || !me.bg) return `<div class="card"><h2>Build</h2><div class="empty">No item data for this champion in this lane yet. Builds fill in as the collector reads more games.</div></div>`;
+  const b = me.bg, core = ranked(me.core, b), start = ranked(me.start, b), boots = ranked(me.boots, b), items = ranked(me.items, b), sk = ranked(me.skills, b);
+  const names = k => { const c = {}; for (const x of String(k).split('.')) c[x] = (c[x] || 0) + 1; return Object.entries(c).filter(([x]) => IT[x]).map(([x, n]) => (n > 1 ? n + '× ' : '') + IT[x].name).join(', '); };
+  let h = `<div class="card"><h2>Build</h2>`;
+  if (core.length) h += `<div class="rec"><span class="tag">Recommended core build</span><div class="line">${itemsHtml(core[0][0], true)}${wrStat(core[0][1], b)}</div><div class="mute" style="font-size:12px;margin-top:4px">${esc(names(core[0][0]))}</div></div>`;
+  if (core.length > 1) h += `<div class="sub">Other core builds</div>` + core.slice(1,3).map(([k,v]) => `<div class="row">${itemsHtml(k, true)}<div class="nm"></div>${wrStat(v, b)}</div>`).join('');
+  if (start.length) h += `<div class="sub">Starting items</div><div class="row">${itemsHtml(start[0][0])}<div class="nm" style="white-space:normal;font-size:14px">${esc(names(start[0][0]))}</div>${wrStat(start[0][1], b)}</div>`;
+  if (boots.length) h += `<div class="sub">Boots</div>` + boots.slice(0,2).map(([k,v]) => `<div class="row">${itemsHtml(k)}<div class="nm">${esc(names(k))}</div>${wrStat(v, b)}</div>`).join('');
+  const late = items.filter(([k]) => !String(core[0]?.[0] || '').split('.').includes(k)).slice(0,6);
+  if (late.length) h += `<div class="sub">Later items (4th to 6th)</div><div class="items" style="gap:8px">${late.map(([k,v]) => `<span style="text-align:center;font:600 12px Inter" class="${cls(v[1],v[0])}">${itemsHtml(k)}${fmt(v[1],v[0])}</span>`).join('')}</div>`;
+  if (sk.length) { const [first, prio] = sk[0][0].split('-'); h += `<div class="sub">Skill order</div><div class="row"><div class="nm" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${prio.split('').map(x => `<span class="sk">${x}</span>`).join('<span class="ar mute">›</span>')}<small style="display:inline;margin-left:6px">max order · start ${esc(first.split('').join(' '))}</small></div>${wrStat(sk[0][1], b)}</div>`; }
+  return h + '</div>';
+}
+function onMatchClick(e){
+  const b = e.target.closest('button'); if (!b) return;
+  const d = b.dataset;
+  if (d.me) { st.me = d.me; st.ks = null; st.sub = null; st.spells = []; window.scrollTo({top:0,behavior:'smooth'}); }
+  else if (d.t) { st.priT = Number(d.t); st.ks = null; st.sub = null; }
+  else if (d.ks) { st.ks = d.ks; if (String(st.sub) === String(st.priT)) st.sub = null; }
+  else if (d.sub) st.sub = st.sub === d.sub ? null : d.sub;
+  else if (d.page) { const p = d.page.split('-'); st.priT = Number(p[0]); st.ks = p[1].split('.')[0]; st.sub = p[2]; }
+  else if (d.sp) { const i = st.spells.indexOf(d.sp); if (i >= 0) st.spells.splice(i,1); else { st.spells.push(d.sp); if (st.spells.length > 2) st.spells.shift(); } }
+  else if (d.sps) st.spells = d.sps.split('.');
+  else return;
+  save(); render();
+}
+
+function renderTier(){
+  const role = st.role, rl = ROLES.find(r => r[0] === role)[1];
+  $('tierTitle').textContent = `${rl} tier list`;
+  const minG = Math.max(st.min * 3, 20);
+  const total = Object.values(DATA).reduce((n, r) => n + (r[role] ? r[role].g : 0), 0) || 1;
+  const list = Object.entries(DATA).map(([c, r]) => [c, r[role]]).filter(([c, s]) => s && s.g >= minG && CH[c]).sort((a,b) => score([b[1].g,b[1].w]) - score([a[1].g,a[1].w]));
+  $('tierList').innerHTML = list.length ? list.map(([c, s]) => `<button class="rowbtn" data-c="${c}">${champRow(c, [s.g, s.w], `${s.g} games · ${(200*s.g/total).toFixed(1)}% pick rate`)}</button>`).join('') : `<div class="empty">Not enough ${rl} games yet (each champion needs ${minG}).</div>`;
+  $('tierList').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.me = b.dataset.c; st.ks = null; st.sub = null; st.spells = []; st.view = 'match'; save(); render(); window.scrollTo(0,0); };
+}
+
+function servers(){ return STATS ? (STATS.platforms || [STATS.platform]).map(p => ({kr:'KR',euw1:'EUW',na1:'NA',me1:'ME',eun1:'EUNE',tr1:'TR',br1:'BR',jp1:'JP'}[p] || p.toUpperCase())).join(' + ') : ''; }
+function renderAbout(){
+  $('about').innerHTML = `<h2>About the numbers</h2>Winrates come from ranked solo/duo games on ${STATS ? esc(servers()) : 'Korea, EUW, NA and ME'} (${STATS ? esc(STATS.tiers.join(', ')) : 'Emerald and above'}), pulled from Riot's API by your own collector every few hours. Champions, runes and spells load live from Riot Data Dragon (version ${esc(V || '?')}), so new champions and rune changes appear automatically. Lists are sorted with small samples pulled toward 50%, so a 3–0 matchup doesn't top the chart. Recommended runes, spells and builds work like Blitz: only options at least 8% of players use count, and the best winrate among those wins. Lane Lab isn't endorsed by Riot Games.`;
+}
+
+boot();
+}
+</script>
+</body>
+</html>
