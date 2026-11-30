@@ -46,7 +46,7 @@ After a minute your app is live at `https://YOUR-USERNAME.github.io/lane-lab/`.
 
 ### 5. Run the first collection
 **Actions** tab → if asked, click **I understand my workflows, go ahead and enable them** → **Collect ranked games** → **Run workflow**.
-Each run collects for about 2 hours 45 minutes, reading the servers in parallel, then saves. It starts again every 3 hours, so it's close to non-stop: roughly 100,000 games a day. The first numbers appear after the first run finishes. (Public repos get GitHub Actions time for free.)
+Each run collects for about 2 hours 45 minutes, reading the servers in parallel, then saves. When a run finishes it starts the next one by itself, so it collects non-stop: roughly 100,000 games a day. (The 3-hour schedule is only a backup, because GitHub often skips scheduled runs.) The first numbers appear after the first run finishes. (Public repos get GitHub Actions time for free.)
 
 ### 6. Add it to your iPhone
 Open your Pages link in **Safari** → tap **Share** → **Add to Home Screen**. It opens full screen like an app.

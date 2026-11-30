@@ -2,11 +2,12 @@ name: Collect ranked games
 
 on:
   schedule:
-    - cron: '17 */3 * * *'   # every 3 hours; each run collects for about 2h45
+    - cron: '17 */3 * * *'   # backup only: each run starts the next one itself (see the last step)
   workflow_dispatch:          # lets you run it by hand from the Actions tab
 
 permissions:
   contents: write
+  actions: write   # lets a run start the next one
 
 concurrency:
   group: collect
@@ -17,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
+      - name: Remember start time
+        run: echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -57,4 +60,18 @@ jobs:
             git add .
             git -c user.name=lane-lab-bot -c user.email=lane-lab-bot@users.noreply.github.com commit -q -m "Collector progress $(date -u +'%Y-%m-%d %H:%M')"
             git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" store
+          fi
+      # GitHub often skips scheduled runs, so each successful run queues the next one:
+      # collection goes on non-stop. A short run means there were no new games, so it
+      # waits for the 3-hour schedule instead. A failed run (for example a bad key) stops the chain.
+      - name: Start the next run
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ $(( $(date +%s) - STARTED )) -gt 3600 ]; then
+            gh workflow run collect.yml --ref main -R "${{ github.repository }}"
+            echo "Next run queued."
+          else
+            echo "Short run (no new games): waiting for the 3-hour schedule instead."
           fi
