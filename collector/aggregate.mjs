@@ -75,6 +75,7 @@ export function readTimeline(timeline, items) {
     res[pid] = {
       start: start.length ? start.join('.') : null,
       core: done.length >= 3 ? done.slice(0, 3).join('.') : null,
+      two: done.length >= 2 ? done.slice(0, 2).join('.') : null, // first two items: names the build type
       late: done.slice(3, 6),
       boots,
       skills: skillKey(d.skills),
@@ -122,6 +123,13 @@ export function addMatch(agg, match, timeline = null, items = null) {
     bump(s.spells, spellKey(p.summoner1Id, p.summoner2Id), p.win);
     const opp = (byRole[role] || []).find(o => o.teamId !== p.teamId);
     if (opp) bump(s.vs, opp.championId, p.win);
+    // what people pick against this specific lane opponent ("matchup builds")
+    const vsOf = (k) => { const m = s[k] || (s[k] = {}); return m[opp.championId] || (m[opp.championId] = {}); };
+    if (opp) {
+      const pri = p.perks?.styles?.find(x => x.description === 'primaryStyle'), sub = p.perks?.styles?.find(x => x.description === 'subStyle');
+      if (pri && sub && pri.selections?.[0]) bump(vsOf('vsr'), `${pri.selections[0].perk}.${sub.style}`, p.win);
+      bump(vsOf('vss'), spellKey(p.summoner1Id, p.summoner2Id), p.win);
+    }
     // against every enemy, not just the lane opponent (for "good into their whole team")
     for (const o of parts) if (o.teamId !== p.teamId && ROLES.includes(o.teamPosition)) bump(s.team || (s.team = {}), o.championId, p.win);
     const b = tl[p.participantId];
@@ -129,6 +137,7 @@ export function addMatch(agg, match, timeline = null, items = null) {
       s.bg = (s.bg || 0) + 1; // games with build data
       if (b.start) bump(s.start || (s.start = {}), b.start, p.win);
       if (b.core) bump(s.core || (s.core = {}), b.core, p.win);
+      if (b.two && opp) bump(vsOf('vsb'), b.two, p.win);
       if (b.boots) bump(s.boots || (s.boots = {}), b.boots, p.win);
       for (const it of b.late) bump(s.items || (s.items = {}), it, p.win);
       if (b.skills) bump(s.skills || (s.skills = {}), b.skills, p.win);
@@ -142,6 +151,7 @@ export function addMatch(agg, match, timeline = null, items = null) {
 export function pruneAgg(agg) {
   for (const P of Object.values(agg.patches)) for (const roles of Object.values(P.champs)) for (const s of Object.values(roles)) {
     for (const k of ['runes', 'core', 'start', 'skills']) if (s[k]) s[k] = top(s[k], 60);
+    for (const k of ['vsb', 'vsr', 'vss']) if (s[k]) for (const o of Object.keys(s[k])) s[k][o] = top(s[k][o], 8);
   }
 }
 
@@ -156,6 +166,12 @@ export function buildPublic(agg, meta) {
       for (const [role, s] of Object.entries(roles)) {
         if (s.g < 5) continue;
         const o = { g: s.g, w: s.w, runes: top(s.runes, 12), spells: top(s.spells, 8), vs: Object.fromEntries(Object.entries(s.vs).filter(([, v]) => v[0] >= 2)), team: Object.fromEntries(Object.entries(s.team || {}).filter(([, v]) => v[0] >= 3)) };
+        // matchup builds/runes/spells: per opponent, the 3 most played (3+ games)
+        for (const k of ['vsb', 'vsr', 'vss']) if (s[k]) {
+          const m = {};
+          for (const [opp, opts] of Object.entries(s[k])) { const kept = Object.fromEntries(Object.entries(top(opts, 3)).filter(([, v]) => v[0] >= 3)); if (Object.keys(kept).length) m[opp] = kept; }
+          if (Object.keys(m).length) o[k] = m;
+        }
         if (s.bg) Object.assign(o, { bg: s.bg, start: top(s.start || {}, 6), core: top(s.core || {}, 10), boots: top(s.boots || {}, 6), items: top(s.items || {}, 16), skills: top(s.skills || {}, 5) });
         (champs[cid] || (champs[cid] = {}))[role] = o;
       }

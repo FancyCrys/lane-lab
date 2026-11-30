@@ -4,7 +4,7 @@ Pick your lane, your champion and the enemy laner. Lane Lab shows:
 
 - the matchup winrate,
 - the best and worst picks into that enemy,
-- the recommended build: starting items, core build in buy order, boots, later items and skill order,
+- builds listed like Blitz: build types (Crit, Lethality, Bruiser, AP…) with their key items, games and winrate, plus **matchup builds, runes and spells** against your lane opponent; tap one for the full build (core order, starting items, boots, later items, skill order) or full rune page,
 - the recommended runes and summoner spells, plus the winrate of any you choose,
 - a tier list for each lane.
 

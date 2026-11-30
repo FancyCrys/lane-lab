@@ -93,6 +93,16 @@ nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:re
 .items .ar{color:var(--mute);font-size:13px}
 .sk{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:7px;background:var(--panel2);border:1px solid var(--line);font:700 15px "Barlow Condensed";color:var(--gold2)}
 .sub{color:var(--mute);font-size:13px;margin:12px 0 4px}
+.sect{display:flex;align-items:center;gap:8px;color:var(--mute);font:600 14px Inter;margin:16px 0 4px}.sect.hi{color:var(--good)}.sect:first-of-type{margin-top:4px}
+.brow{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-left:3px solid transparent;border-radius:0;padding:8px 6px 8px 9px;min-height:58px;text-align:left;color:var(--ink);cursor:pointer}
+.brow:hover{background:#ffffff08}.brow[aria-pressed=true]{background:#0ac8b914;border-left-color:var(--good)}.brow[aria-pressed=true] .bn{color:var(--good)}
+.brow .bn{flex:1;min-width:0;font:700 16px Inter;line-height:1.25}.brow .bn small{display:block;font:600 11px Inter;color:var(--mute);letter-spacing:.04em;text-transform:uppercase;margin-top:2px}
+.brow .bi{display:flex;gap:3px;align-items:center;flex:none}.brow .bi img{width:30px;height:30px;border-radius:6px;background:#06101e}.brow .bi img.rd{border-radius:50%}
+.badge{font:700 13px Inter;padding:5px 7px;border-radius:6px;background:#ffffff10;min-width:50px;text-align:center;flex:none;color:var(--ink)}
+.badge.good{color:var(--good);background:#0ac8b922}.badge.bad{color:var(--bad);background:#e8405722}
+.vsic{position:relative;width:40px;height:40px;flex:none}.vsic img{width:40px;height:40px;border-radius:50%;border:2px solid var(--line)}.vsic b{position:absolute;left:-3px;bottom:-5px;font:800 10px Inter;background:var(--bg);color:var(--ink);padding:0 3px;border-radius:4px}
+.detail{background:#06101e88;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0 4px}
+details.more{margin-top:14px}details.more summary{color:var(--mute);font-size:14px;cursor:pointer;min-height:36px;display:flex;align-items:center}
 .note{font-size:13px;color:var(--mute);line-height:1.5}
 a{color:var(--gold)}
 .qbtn{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border:1px solid var(--gold);border-radius:18px;color:var(--gold2);text-decoration:none;font:600 14px Inter,sans-serif}.qbtn[hidden]{display:none}
@@ -177,14 +187,14 @@ async function boot(){
     for (const x of Object.values(c.data)) CH[x.key] = { name:x.name, img:`${DD}/cdn/${V}/img/champion/${x.image.full}` };
     TREES = r;
     for (const t of r) { PERK[t.id] = { name:t.name, img:`${DD}/cdn/img/${t.icon}` }; for (const sl of t.slots) for (const p of sl.runes) PERK[p.id] = { name:p.name, img:`${DD}/cdn/img/${p.icon}` }; }
-    for (const [id, x] of Object.entries(it.data)) IT[id] = { name:x.name, img:`${DD}/cdn/${V}/img/item/${x.image.full}` };
+    for (const [id, x] of Object.entries(it.data)) IT[id] = { name:x.name, img:`${DD}/cdn/${V}/img/item/${x.image.full}`, tags:x.tags || [] };
     for (const x of Object.values(s.data)) if (x.modes.includes('CLASSIC')) SP[x.key] = { name:x.name, img:`${DD}/cdn/${V}/img/spell/${x.image.full}` };
   } catch (e) { $('meta').textContent = 'Could not reach Riot Data Dragon. Check your connection.'; return; }
   try { STATS = await j('data/stats.json?t=' + Date.now()); } catch { STATS = null; }
   // Opened from the bridge's Stats tab: jump straight to your champ select matchup.
   const P = new URLSearchParams(location.search);
   if (ROLES.some(r => r[0] === P.get('role'))) st.role = P.get('role');
-  if (P.has('me') || P.has('en')) { st.me = CH[P.get('me')] ? P.get('me') : null; st.en = CH[P.get('en')] ? P.get('en') : null; st.ks = null; st.sub = null; st.spells = []; st.view = 'match'; }
+  if (P.has('me') || P.has('en')) { st.me = CH[P.get('me')] ? P.get('me') : null; st.en = CH[P.get('en')] ? P.get('en') : null; st.ks = null; st.sub = null; st.spells = []; st.build = null; st.rune = null; st.view = 'match'; }
   EMBED = P.get('embed') === '1';
   setupControls();
   render();
@@ -195,6 +205,7 @@ function merge(a, b){ // adds stats object b into a
   for (const [cid, roles] of Object.entries(b)) for (const [role, s] of Object.entries(roles)) {
     const t = ((a[cid] ||= {})[role] ||= { g:0, w:0, bg:0, runes:{}, spells:{}, vs:{}, team:{}, start:{}, core:{}, boots:{}, items:{}, skills:{} });
     t.g += s.g; t.w += s.w; t.bg += s.bg || 0;
+    for (const k of ['vsb','vsr','vss']) for (const [o, m] of Object.entries(s[k] || {})) for (const [x, v] of Object.entries(m)) { const e = (((t[k] ||= {})[o] ||= {})[x] ||= [0,0]); e[0] += v[0]; e[1] += v[1]; }
     for (const k of ['runes','spells','vs','team','start','core','boots','items','skills']) for (const [x, v] of Object.entries(s[k] || {})) { const e = (t[k][x] ||= [0,0]); e[0] += v[0]; e[1] += v[1]; }
   }
   return a;
@@ -243,7 +254,7 @@ function drawGrid(){
   ids.sort((a,b) => g(b) - g(a) || CH[a].name.localeCompare(CH[b].name));
   $('grid').innerHTML = (`<button class="pick" data-id=""><span style="width:64px;height:64px;border-radius:12px;border:1px dashed var(--line);display:grid;place-items:center;color:var(--mute)">None</span>Clear</button>`) +
     ids.map(id => `<button class="pick" data-id="${id}"><img loading="lazy" src="${CH[id].img}" alt="">${esc(CH[id].name)}${g(id) ? `<small>${g(id)} games</small>` : ''}</button>`).join('');
-  $('grid').onclick = e => { const b = e.target.closest('.pick'); if (!b) return; st[target] = b.dataset.id || null; if (target === 'me') { st.ks = null; st.sub = null; st.spells = []; } save(); closeSheet(); render(); };
+  $('grid').onclick = e => { const b = e.target.closest('.pick'); if (!b) return; st[target] = b.dataset.id || null; if (target === 'me') { st.ks = null; st.sub = null; st.spells = []; st.build = null; st.rune = null; } save(); closeSheet(); render(); };
 }
 
 function champRow(id, v, sub){ // v: [games, wins] or { p } (an estimate between 0 and 1)
@@ -311,27 +322,114 @@ function renderMatch(){
   $('matchCards').onclick = onMatchClick;
 }
 
-function runeAgg(me){ // keystone+secondary tree winrates, and full pages
-  const ks = {}, pages = [];
-  if (me) for (const [k, v] of Object.entries(me.runes)) {
-    const [, pri, sub] = k.split('-'); const key = pri.split('.')[0] + '|' + sub;
-    const e = (ks[key] ||= [0,0]); e[0] += v[0]; e[1] += v[1]; pages.push([k, v]);
-  }
-  pages.sort((a,b) => b[1][0] - a[1][0]);
-  return { ks, pages };
+// ---------- Builds, runes and spells, listed like Blitz ----------
+// A build gets its name from its first two finished items.
+function itemClass(id){
+  const t = (IT[id] && IT[id].tags) || [], has = x => t.includes(x);
+  if (has('CriticalStrike')) return 'Crit';
+  if (has('ArmorPenetration') && has('Damage')) return 'Lethality';
+  if (has('SpellDamage')) return has('Health') ? 'Battlemage' : 'AP';
+  if (has('OnHit') || (has('AttackSpeed') && has('Damage'))) return 'On-hit';
+  if (has('Damage') && (has('Health') || has('Armor') || has('SpellBlock'))) return 'Bruiser';
+  if (has('Damage')) return 'AD';
+  if (has('Health') || has('Armor') || has('SpellBlock')) return 'Tank';
+  if (has('ManaRegen') || has('Aura') || has('GoldPer')) return 'Support';
+  return 'Utility';
 }
+function buildName(key){ const [a, b] = String(key).split('.').slice(0, 2).map(itemClass); return !b || a === b ? a : `${a} / ${b}`; }
+// Groups options (item keys, rune keys...) under a name; each group keeps its own options, best first.
+function groupBy(obj, nameOf, base){
+  const g = {};
+  for (const [k, v] of Object.entries(obj || {})) { const n = nameOf(k); const e = (g[n] ||= { name: n, v: [0, 0], opts: {} }); e.v[0] += v[0]; e.v[1] += v[1]; e.opts[k] = v; }
+  const list = Object.values(g); const minG = Math.max(8, 0.08 * (base || 0));
+  list.forEach(x => x.best = ranked(x.opts, x.v[0])[0][0]);
+  return list.filter(x => x.v[0] >= minG).sort((a,b) => score(b.v) - score(a.v)).concat(list.filter(x => x.v[0] < minG).sort((a,b) => b.v[0] - a.v[0]));
+}
+const badge = v => `<span class="badge ${cls(v[1], v[0])}">${fmt(v[1], v[0])}</span>`;
+const games = n => `${Number(n).toLocaleString('en-US')} games`;
+function tierLabel(){ const t = STATS && STATS.tiers && STATS.tiers[0]; return t ? t[0] + t.slice(1).toLowerCase() + '+' : 'All'; }
+const vsIcon = () => CH[st.en] ? `<span class="vsic"><img src="${CH[st.en].img}" alt=""><b>VS</b></span>` : '';
+function bRow(kind, id, name, v, icons, sub, vs){
+  return `<button class="brow" data-${kind}="${esc(id)}" aria-pressed="${st[kind] === id}">${vs ? vsIcon() : ''}<span class="bn">${esc(name)}<small>${esc(sub || games(v[0]))}</small></span><span class="bi">${icons}</span>${badge(v)}</button>`;
+}
+const itemIcons = (key, n = 2) => String(key).split('.').slice(0, n).map(x => IT[x] ? `<img src="${IT[x].img}" alt="${esc(IT[x].name)}" title="${esc(IT[x].name)}">` : '').join('');
+function itemsHtml(key, arrows){
+  return `<div class="items">${String(key).split('.').map(x => IT[x] ? `<img src="${IT[x].img}" alt="${esc(IT[x].name)}" title="${esc(IT[x].name)}">` : '').join(arrows ? '<span class="ar">›</span>' : '')}</div>`;
+}
+function wrStat(v, base){ return `<div class="stat wr ${cls(v[1],v[0])}">${fmt(v[1],v[0])}<small>${prate(v[0], base)}</small></div>`; }
+function prevPatch(role){ // this champion's data on the patch before
+  if (!STATS) return null; const ps = patches();
+  return ps[1] ? { patch: ps[1], s: STATS.patches[ps[1]].champs[st.me]?.[role] } : null;
+}
+
+function buildCard(me){
+  if (!me || !me.bg) return `<div class="card"><h2>Builds</h2><div class="empty">No item data for this champion in this lane yet. Builds fill in as the collector reads more games.</div></div>`;
+  const b = me.bg, groups = groupBy(me.core, buildName, b);
+  const vsb = st.en && me.vsb && me.vsb[st.en];
+  const mgroups = vsb ? groupBy(vsb, buildName, 0) : [];
+  if (!st.build || ![...groups.map(x => 'g:' + x.name), ...mgroups.map(x => 'm:' + x.name), 'p:'].some(x => st.build.startsWith(x))) st.build = mgroups[0] && mgroups[0].v[0] >= 20 ? 'm:' + mgroups[0].name : groups[0] ? 'g:' + groups[0].name : null;
+  let h = `<div class="card"><h2>Builds</h2>`;
+  const pv = prevPatch(st.role);
+  if (pv && pv.s && pv.s.core) { const pg = groupBy(pv.s.core, buildName, pv.s.bg)[0]; if (pg) h += `<div class="sect">Previous patch (${esc(pv.patch)})</div>` + bRow('build', 'p:' + pg.name, pg.name, pg.v, itemIcons(pg.best)); }
+  h += `<div class="sect hi">✦ ${esc(tierLabel())} builds</div>` + groups.slice(0, 5).map(x => bRow('build', 'g:' + x.name, x.name, x.v, itemIcons(x.best))).join('');
+  if (st.en && CH[st.en]) h += `<div class="sect">Matchup builds (vs ${esc(CH[st.en].name)})</div>` + (mgroups.length ? mgroups.slice(0, 3).map(x => bRow('build', 'm:' + x.name, x.name, x.v, itemIcons(x.best), null, true)).join('') : `<div class="empty">Not enough games against ${esc(CH[st.en].name)} yet.</div>`);
+  // details for the selected build
+  const sel = st.build || '', name = sel.slice(2);
+  const pool = sel.startsWith('p:') && pv && pv.s ? pv.s.core : me.core;
+  const cores = ranked(Object.fromEntries(Object.entries(pool || {}).filter(([k]) => buildName(k) === name)), b);
+  const names = k => { const c = {}; for (const x of String(k).split('.')) c[x] = (c[x] || 0) + 1; return Object.entries(c).filter(([x]) => IT[x]).map(([x, n]) => (n > 1 ? n + '× ' : '') + IT[x].name).join(', '); };
+  if (cores.length) {
+    const start = ranked(me.start, b), boots = ranked(me.boots, b), items = ranked(me.items, b), sk = ranked(me.skills, b);
+    const mk = sel.startsWith('m:') && mgroups.find(x => x.name === name);
+    h += `<div class="detail">` + (mk ? `<div class="sub" style="margin-top:0">First items vs ${esc(CH[st.en]?.name || '')}</div><div class="row">${itemsHtml(mk.best, true)}<div class="nm" style="white-space:normal;font-size:14px">${esc(names(mk.best))}</div>${wrStat(mk.opts[mk.best], mk.v[0])}</div>` : '') + `<div class="sub"${mk ? '' : ' style="margin-top:0"'}>${esc(name)}: core build${mk ? ' (all games)' : ''}</div><div class="row">${itemsHtml(cores[0][0], true)}<div class="nm"></div>${wrStat(cores[0][1], b)}</div><div class="mute" style="font-size:12px">${esc(names(cores[0][0]))}</div>`;
+    if (cores.length > 1) h += `<div class="sub">Other ${esc(name)} orders</div>` + cores.slice(1, 3).map(([k,v]) => `<div class="row">${itemsHtml(k, true)}<div class="nm"></div>${wrStat(v, b)}</div>`).join('');
+    if (start.length) h += `<div class="sub">Starting items</div><div class="row">${itemsHtml(start[0][0])}<div class="nm" style="white-space:normal;font-size:14px">${esc(names(start[0][0]))}</div>${wrStat(start[0][1], b)}</div>`;
+    if (boots.length) h += `<div class="sub">Boots</div>` + boots.slice(0,2).map(([k,v]) => `<div class="row">${itemsHtml(k)}<div class="nm">${esc(names(k))}</div>${wrStat(v, b)}</div>`).join('');
+    const late = items.filter(([k]) => !cores[0][0].split('.').includes(k)).slice(0,6);
+    if (late.length) h += `<div class="sub">Later items (4th to 6th)</div><div class="items" style="gap:8px">${late.map(([k,v]) => `<span style="text-align:center;font:600 12px Inter" class="${cls(v[1],v[0])}">${itemsHtml(k)}${fmt(v[1],v[0])}</span>`).join('')}</div>`;
+    if (sk.length) { const [first, prio] = sk[0][0].split('-'); h += `<div class="sub">Skill order</div><div class="row"><div class="nm" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${prio.split('').map(x => `<span class="sk">${x}</span>`).join('<span class="ar mute">›</span>')}<small style="display:inline;margin-left:6px">max order · start ${esc(first.split('').join(' '))}</small></div>${wrStat(sk[0][1], b)}</div>`; }
+    h += '</div>';
+  } else if (sel.startsWith('m:')) {
+    const k = mgroups.find(x => x.name === name); if (k) h += `<div class="detail"><div class="sub" style="margin-top:0">${esc(name)} vs ${esc(CH[st.en]?.name || '')}: first items</div><div class="row">${itemsHtml(k.best, true)}<div class="nm" style="white-space:normal;font-size:14px">${esc(names(k.best))}</div>${wrStat(k.opts[k.best], k.v[0])}</div></div>`;
+  }
+  return h + '</div>';
+}
+
+function runeName(ks, sub){ return `${PERK[ks]?.name || 'Runes'}`; }
+function runeIcons(ks, sub){ return `${PERK[ks] ? `<img class="rd" src="${PERK[ks].img}" alt="">` : ''}${PERK[sub] ? `<img class="rd" src="${PERK[sub].img}" alt="" style="width:22px;height:22px">` : ''}`; }
 function pageHtml(k){
   const [ps, pri, ss, sub, sh] = k.split('-');
   const im = (id, c='') => PERK[id] ? `<img class="${c}" src="${PERK[id].img}" alt="${esc(PERK[id].name)}" title="${esc(PERK[id].name)}">` : '';
   const p = pri.split('.');
   return `<div class="page">${im(p[0],'ks')}${p.slice(1).map(x => im(x)).join('')}<span style="width:6px"></span>${sub.split('.').map(x => im(x)).join('')}<span class="shard">${sh.split('.').map(x => SHARDS[x] || '').filter(Boolean).join(' · ')}</span></div>`;
 }
+function runeAgg(me){ // keystone+secondary tree winrates
+  const ks = {};
+  if (me) for (const [k, v] of Object.entries(me.runes)) { const [, pri, sub] = k.split('-'); const key = pri.split('.')[0] + '|' + sub; const e = (ks[key] ||= [0,0]); e[0] += v[0]; e[1] += v[1]; }
+  return { ks };
+}
 function runesCard(me){
+  const pages = me ? me.runes : {};
+  const groups = groupBy(pages, k => { const [, pri, sub] = k.split('-'); return pri.split('.')[0] + '.' + sub; }, me ? me.g : 0);
+  const vsr = st.en && me && me.vsr && me.vsr[st.en];
+  const mgroups = vsr ? groupBy(vsr, k => k, 0) : [];
+  if (!st.rune || ![...groups.map(x => 'g:' + x.name), ...mgroups.map(x => 'm:' + x.name)].includes(st.rune)) st.rune = mgroups[0] && mgroups[0].v[0] >= 20 ? 'm:' + mgroups[0].name : groups[0] ? 'g:' + groups[0].name : null;
+  const sub = k => { const [a, b] = k.split('.'); return `+ ${PERK[b]?.name || ''}`; };
+  let h = `<div class="card"><h2>Runes</h2>`;
+  if (groups.length) h += `<div class="sect hi">✦ ${esc(tierLabel())} runes</div>` + groups.slice(0, 4).map(x => { const [a, b] = x.name.split('.'); return bRow('rune', 'g:' + x.name, runeName(a), x.v, runeIcons(a, b), `${sub(x.name)} · ${games(x.v[0])}`); }).join('');
+  else h += '<div class="empty">No rune data for this champion in this lane yet.</div>';
+  if (st.en && CH[st.en] && me) h += `<div class="sect">Matchup runes (vs ${esc(CH[st.en].name)})</div>` + (mgroups.length ? mgroups.slice(0, 3).map(x => { const [a, b] = x.name.split('.'); return bRow('rune', 'm:' + x.name, runeName(a), x.v, runeIcons(a, b), `${sub(x.name)} · ${games(x.v[0])}`, true); }).join('') : `<div class="empty">Not enough games against ${esc(CH[st.en].name)} yet.</div>`);
+  // the full page for the selected keystone + tree
+  if (st.rune) {
+    const want = st.rune.slice(2), opts = Object.fromEntries(Object.entries(pages).filter(([k]) => { const [, pri, s] = k.split('-'); return pri.split('.')[0] + '.' + s === want; }));
+    const best = ranked(opts, me.g)[0];
+    if (best) h += `<div class="detail"><div class="sub" style="margin-top:0">Full page</div><div class="line" style="display:flex;align-items:center;justify-content:space-between;gap:10px"><div style="flex:1;min-width:0">${pageHtml(best[0])}</div>${wrStat(best[1], me.g)}</div></div>`;
+  }
+  // checker: any keystone + tree
   const { ks } = runeAgg(me);
   const tree = TREES.find(t => t.slots[0].runes.some(r => r.id === Number(st.ks))) || null;
-  const priT = tree ? tree.id : (st.priT || TREES[0].id);
-  const T = TREES.find(t => t.id === priT);
-  let h = `<div class="card"><h2>Runes</h2><div class="mute">Keystone</div><div class="trees" data-k="pri">${TREES.map(t => `<button class="tree" data-t="${t.id}" aria-pressed="${t.id===priT}" aria-label="${esc(t.name)}"><img src="${PERK[t.id].img}" alt=""></button>`).join('')}</div>`;
+  const priT = tree ? tree.id : (st.priT || TREES[0].id), T = TREES.find(t => t.id === priT);
+  h += `<details class="more"${st.ks ? ' open' : ''}><summary>Check any other rune choice</summary><div class="mute">Keystone</div><div class="trees" data-k="pri">${TREES.map(t => `<button class="tree" data-t="${t.id}" aria-pressed="${t.id===priT}" aria-label="${esc(t.name)}"><img src="${PERK[t.id].img}" alt=""></button>`).join('')}</div>`;
   h += `<div class="keys">${T.slots[0].runes.map(r => `<button class="key" data-ks="${r.id}" aria-pressed="${String(r.id)===String(st.ks)}" aria-label="${esc(r.name)}"><img src="${PERK[r.id].img}" alt=""></button>`).join('')}</div>`;
   h += `<div class="mute">Secondary tree</div><div class="trees" data-k="sub">${TREES.filter(t => t.id !== priT).map(t => `<button class="tree" data-sub="${t.id}" aria-pressed="${String(t.id)===String(st.sub)}" aria-label="${esc(t.name)}"><img src="${PERK[t.id].img}" alt=""></button>`).join('')}</div>`;
   if (st.ks) {
@@ -339,49 +437,36 @@ function runesCard(me){
     for (const [k, x] of Object.entries(ks)) { const [a, b] = k.split('|'); if (a === String(st.ks) && (!st.sub || b === String(st.sub))) { v[0] += x[0]; v[1] += x[1]; } }
     h += `<div class="result"><span>${esc(PERK[st.ks].name)}${st.sub ? ' + ' + esc(PERK[st.sub].name) : ''}</span><span class="wr ${v[0] ? cls(v[1],v[0]) : ''}">${v[0] ? fmt(v[1],v[0]) + ` <small class="mute">${v[0]} g</small>` : '<small class="mute">no games</small>'}</span></div>`;
   }
-  const rp = me ? ranked(me.runes, me.g) : [];
-  if (rp.length) h = h.replace('<h2>Runes</h2><div class="mute">Keystone</div>', `<h2>Runes</h2><div class="rec"><span class="tag">Recommended</span><div class="line">${pageHtml(rp[0][0])}<div class="stat wr ${cls(rp[0][1][1],rp[0][1][0])}">${fmt(rp[0][1][1],rp[0][1][0])}<small>${prate(rp[0][1][0], me.g)}</small></div></div></div><div class="mute">Check any keystone</div>`);
-  h += `<div class="mute" style="margin-top:10px">Other popular pages</div>` + (rp.length > 1 ? rp.slice(1,4).map(([k,v]) => `<button class="rowbtn" data-page="${esc(k)}"><div class="row">${pageHtml(k)}<div class="nm"></div><div class="wr ${cls(v[1],v[0])}">${fmt(v[1],v[0])}<small class="mute" style="display:block;font:400 12px Inter">${prate(v[0], me.g)}</small></div></div></button>`).join('') : '<div class="empty">No other rune pages for this champion in this lane yet.</div>');
-  return h + '</div>';
+  return h + '</details></div>';
 }
 function spellsCard(me){
-  let h = `<div class="card"><h2>Summoner spells</h2><div class="spells">${Object.entries(SP).map(([id,s]) => `<button class="spell" data-sp="${id}" aria-pressed="${st.spells.includes(id)}" aria-label="${esc(s.name)}"><img src="${s.img}" alt=""></button>`).join('')}</div>`;
+  const spIcons = k => k.split('.').map(x => SP[x] ? `<img src="${SP[x].img}" alt="">` : '').join('');
+  const spName = k => k.split('.').map(x => SP[x]?.name || x).join(' + ');
+  const top = me ? ranked(me.spells, me.g).slice(0, 4) : [];
+  const vss = st.en && me && me.vss && me.vss[st.en];
+  const mtop = vss ? ranked(vss, 0).slice(0, 3) : [];
+  let h = `<div class="card"><h2>Summoner spells</h2>`;
+  h += top.length ? `<div class="sect hi">✦ ${esc(tierLabel())} spells</div>` + top.map(([k,v]) => bRow('sps', 'g:' + k, spName(k), v, spIcons(k))).join('') : '<div class="empty">No spell data yet.</div>';
+  if (st.en && CH[st.en] && me) h += `<div class="sect">Matchup spells (vs ${esc(CH[st.en].name)})</div>` + (mtop.length ? mtop.map(([k,v]) => bRow('sps', 'm:' + k, spName(k), v, spIcons(k), null, true)).join('') : `<div class="empty">Not enough games against ${esc(CH[st.en].name)} yet.</div>`);
+  h += `<details class="more"${st.spells.length ? ' open' : ''}><summary>Check any two spells</summary><div class="spells">${Object.entries(SP).map(([id,s]) => `<button class="spell" data-sp="${id}" aria-pressed="${st.spells.includes(id)}" aria-label="${esc(s.name)}"><img src="${s.img}" alt=""></button>`).join('')}</div>`;
   if (st.spells.length === 2) {
     const k = [...st.spells].map(Number).sort((a,b) => a-b).join('.'); const v = me && me.spells[k];
     h += `<div class="result"><span>${st.spells.map(x => esc(SP[x]?.name || '')).join(' + ')}</span><span class="wr ${v ? cls(v[1],v[0]) : ''}">${v ? fmt(v[1],v[0]) + ` <small class="mute">${v[0]} g</small>` : '<small class="mute">no games</small>'}</span></div>`;
   } else h += `<p class="mute" style="margin:4px 0">Tap two spells to see their winrate.</p>`;
-  const top = me ? ranked(me.spells, me.g).slice(0,3) : [];
-  h += `<div class="mute" style="margin-top:10px">Best spells</div>` + (top.length ? top.map(([k,v], i) => `<button class="rowbtn" data-sps="${k}"><div class="row">${k.split('.').map(x => SP[x] ? `<img class="ico" src="${SP[x].img}" alt="">` : '').join('')}<div class="nm">${i === 0 ? '<span class="tag" style="font:700 11px Inter;color:var(--gold);letter-spacing:.06em">RECOMMENDED</span><br>' : ''}${k.split('.').map(x => esc(SP[x]?.name || x)).join(' + ')}<small>${prate(v[0], me.g)}</small></div><div class="wr ${cls(v[1],v[0])}">${fmt(v[1],v[0])}</div></div></button>`).join('') : '<div class="empty">No spell data yet.</div>');
-  return h + '</div>';
-}
-function itemsHtml(key, arrows){
-  return `<div class="items">${String(key).split('.').map(x => IT[x] ? `<img src="${IT[x].img}" alt="${esc(IT[x].name)}" title="${esc(IT[x].name)}">` : '').join(arrows ? '<span class="ar">›</span>' : '')}</div>`;
-}
-function wrStat(v, base){ return `<div class="stat wr ${cls(v[1],v[0])}">${fmt(v[1],v[0])}<small>${prate(v[0], base)}</small></div>`; }
-function buildCard(me){
-  if (!me || !me.bg) return `<div class="card"><h2>Build</h2><div class="empty">No item data for this champion in this lane yet. Builds fill in as the collector reads more games.</div></div>`;
-  const b = me.bg, core = ranked(me.core, b), start = ranked(me.start, b), boots = ranked(me.boots, b), items = ranked(me.items, b), sk = ranked(me.skills, b);
-  const names = k => { const c = {}; for (const x of String(k).split('.')) c[x] = (c[x] || 0) + 1; return Object.entries(c).filter(([x]) => IT[x]).map(([x, n]) => (n > 1 ? n + '× ' : '') + IT[x].name).join(', '); };
-  let h = `<div class="card"><h2>Build</h2>`;
-  if (core.length) h += `<div class="rec"><span class="tag">Recommended core build</span><div class="line">${itemsHtml(core[0][0], true)}${wrStat(core[0][1], b)}</div><div class="mute" style="font-size:12px;margin-top:4px">${esc(names(core[0][0]))}</div></div>`;
-  if (core.length > 1) h += `<div class="sub">Other core builds</div>` + core.slice(1,3).map(([k,v]) => `<div class="row">${itemsHtml(k, true)}<div class="nm"></div>${wrStat(v, b)}</div>`).join('');
-  if (start.length) h += `<div class="sub">Starting items</div><div class="row">${itemsHtml(start[0][0])}<div class="nm" style="white-space:normal;font-size:14px">${esc(names(start[0][0]))}</div>${wrStat(start[0][1], b)}</div>`;
-  if (boots.length) h += `<div class="sub">Boots</div>` + boots.slice(0,2).map(([k,v]) => `<div class="row">${itemsHtml(k)}<div class="nm">${esc(names(k))}</div>${wrStat(v, b)}</div>`).join('');
-  const late = items.filter(([k]) => !String(core[0]?.[0] || '').split('.').includes(k)).slice(0,6);
-  if (late.length) h += `<div class="sub">Later items (4th to 6th)</div><div class="items" style="gap:8px">${late.map(([k,v]) => `<span style="text-align:center;font:600 12px Inter" class="${cls(v[1],v[0])}">${itemsHtml(k)}${fmt(v[1],v[0])}</span>`).join('')}</div>`;
-  if (sk.length) { const [first, prio] = sk[0][0].split('-'); h += `<div class="sub">Skill order</div><div class="row"><div class="nm" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${prio.split('').map(x => `<span class="sk">${x}</span>`).join('<span class="ar mute">›</span>')}<small style="display:inline;margin-left:6px">max order · start ${esc(first.split('').join(' '))}</small></div>${wrStat(sk[0][1], b)}</div>`; }
-  return h + '</div>';
+  return h + '</details></div>';
 }
 function onMatchClick(e){
   const b = e.target.closest('button'); if (!b) return;
   const d = b.dataset;
-  if (d.me) { st.me = d.me; st.ks = null; st.sub = null; st.spells = []; window.scrollTo({top:0,behavior:'smooth'}); }
+  if (d.me) { st.me = d.me; st.ks = null; st.sub = null; st.spells = []; st.build = null; st.rune = null; window.scrollTo({top:0,behavior:'smooth'}); }
   else if (d.t) { st.priT = Number(d.t); st.ks = null; st.sub = null; }
   else if (d.ks) { st.ks = d.ks; if (String(st.sub) === String(st.priT)) st.sub = null; }
   else if (d.sub) st.sub = st.sub === d.sub ? null : d.sub;
   else if (d.page) { const p = d.page.split('-'); st.priT = Number(p[0]); st.ks = p[1].split('.')[0]; st.sub = p[2]; }
   else if (d.sp) { const i = st.spells.indexOf(d.sp); if (i >= 0) st.spells.splice(i,1); else { st.spells.push(d.sp); if (st.spells.length > 2) st.spells.shift(); } }
-  else if (d.sps) st.spells = d.sps.split('.');
+  else if (d.build) st.build = d.build;
+  else if (d.rune) st.rune = d.rune;
+  else if (d.sps) st.sps = d.sps;
   else return;
   save(); render();
 }
@@ -393,7 +478,7 @@ function renderTier(){
   const total = Object.values(DATA).reduce((n, r) => n + (r[role] ? r[role].g : 0), 0) || 1;
   const list = Object.entries(DATA).map(([c, r]) => [c, r[role]]).filter(([c, s]) => s && s.g >= minG && CH[c]).sort((a,b) => score([b[1].g,b[1].w]) - score([a[1].g,a[1].w]));
   $('tierList').innerHTML = list.length ? list.map(([c, s]) => `<button class="rowbtn" data-c="${c}">${champRow(c, [s.g, s.w], `${s.g} games · ${(200*s.g/total).toFixed(1)}% pick rate`)}</button>`).join('') : `<div class="empty">Not enough ${rl} games yet (each champion needs ${minG}).</div>`;
-  $('tierList').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.me = b.dataset.c; st.ks = null; st.sub = null; st.spells = []; st.view = 'match'; save(); render(); window.scrollTo(0,0); };
+  $('tierList').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.me = b.dataset.c; st.ks = null; st.sub = null; st.spells = []; st.build = null; st.rune = null; st.view = 'match'; save(); render(); window.scrollTo(0,0); };
 }
 
 function servers(){ return STATS ? (STATS.platforms || [STATS.platform]).map(p => ({kr:'KR',euw1:'EUW',na1:'NA',me1:'ME',eun1:'EUNE',tr1:'TR',br1:'BR',jp1:'JP'}[p] || p.toUpperCase())).join(' + ') : ''; }
