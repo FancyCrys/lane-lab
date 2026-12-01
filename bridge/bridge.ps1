@@ -265,6 +265,7 @@ function Watch-Queue {
 
 $PAGE = @'
 <!DOCTYPE html>
+<!-- LANE-LAB-BRIDGE-PAGE: the bridge serves the newest copy of this file from your Lane Lab site -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -289,7 +290,7 @@ body{padding:calc(env(safe-area-inset-top,0px) + 16px) 16px calc(env(safe-area-i
 .swin{background:linear-gradient(180deg,#3a2a0f,#1f1608);border:1px solid var(--gold);border-radius:14px;padding:12px;margin:0 0 12px;text-align:center}
 .swin b{display:block;color:var(--gold2);font-size:17px;margin-bottom:10px}.swin div{display:flex;gap:10px;justify-content:center}
 .swin button{flex:1;max-width:160px;min-height:50px;font-size:18px}.swin .yes{background:linear-gradient(180deg,#0ac8b9,#067a73);color:#fff;border-color:var(--gold)}
-.sb{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}.sb button{min-height:32px;padding:0 10px;font-size:12px;border-radius:9px;color:var(--gold2)}
+.sb{display:flex;gap:5px;flex-wrap:wrap;margin-top:3px}.sb button{min-height:28px;padding:0 8px;font-size:12px;border-radius:8px;color:var(--gold2)}
 .sb button.sent{color:var(--mute);border-style:dashed}
 .recs{background:linear-gradient(180deg,#14304f,#0f2036);border:1px solid var(--gold);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 .tagl{font:700 12px -apple-system,system-ui;color:var(--gold);letter-spacing:.06em;text-transform:uppercase}
@@ -437,7 +438,7 @@ function draw(){
 const DD = 'https://ddragon.leagueoflegends.com';
 const POS = { top:'TOP', jungle:'JUNGLE', middle:'MIDDLE', bottom:'BOTTOM', utility:'UTILITY' };
 const POSN = { TOP:'Top', JUNGLE:'Jungle', MIDDLE:'Mid', BOTTOM:'Bot', UTILITY:'Support' };
-let CH = {}, SP = {}, PK = {}, IT = {}, DATA = null, ddLoading = null, statsFrom = '';
+let CH = {}, SP = {}, PK = {}, IT = {}, DATA = null, TOTAL = 0, ddLoading = null, statsFrom = '';
 const arr = x => Array.isArray(x) ? x : x == null ? [] : [x];
 const score = v => (v[1] + 10) / (v[0] + 20);
 const pct = v => (100 * v[1] / v[0]).toFixed(1) + '%';
@@ -446,8 +447,15 @@ const tonep = p => p >= 0.515 ? 'good' : p <= 0.485 ? 'bad' : '';
 const pctp = p => (100 * p).toFixed(1) + '%';
 // Small samples lie. A matchup's estimate starts from what the two champions' overall strength predicts
 // and moves toward the matchup's own result as games pile up (40 games = halfway).
-const KM = 40, KC = 30;
+const KM = 40, KC = 100;
 function strength(id, role){ const s = DATA && DATA[id] && DATA[id][role]; return s ? (s.w + KC * 0.5) / (s.g + KC) : 0.5; }
+// Only real picks for a lane get recommended: at least 0.5% pick rate there, and at least 10% of
+// the champion's games played in that lane (so mid Annie one-tricks don't make Annie a "top" pick).
+function eligible(id, role){
+  const r = DATA && DATA[id], s = r && r[role]; if (!s || !TOTAL) return false;
+  const all = Object.values(r).reduce((n, x) => n + x.g, 0);
+  return s.g / TOTAL >= 0.005 && s.g / all >= 0.10;
+}
 // How champion c does against the rest of the enemy team (not the lane opponent): change vs its usual winrate.
 function teamDelta(c, role, enemies){
   const s = DATA && DATA[c] && DATA[c][role]; if (!s || !s.team) return { d: 0, g: 0, n: 0 };
@@ -482,7 +490,7 @@ function loadData(site){
     getJ(site.replace(/\/?$/, '/') + 'data/stats.json?t=' + Date.now()).then(st => {
       const ps = Object.keys(st.patches).sort((a,b) => { const [a1,a2]=a.split('.').map(Number),[b1,b2]=b.split('.').map(Number); return b1-a1||b2-a2; });
       const use = ps.length > 1 && st.patches[ps[0]].games < 1500 ? ps.slice(0,2) : ps.slice(0,1);
-      DATA = {};
+      DATA = {}; TOTAL = use.reduce((n, p) => n + st.patches[p].games, 0);
       for (const p of use) for (const [cid, roles] of Object.entries(st.patches[p].champs)) for (const [role, s] of Object.entries(roles)) {
         const t = ((DATA[cid] ||= {})[role] ||= { g:0, w:0, bg:0 });
         t.g += s.g; t.w += s.w; t.bg += s.bg || 0;
@@ -531,8 +539,8 @@ function drawCS(cs){
     const what = inc.kind === 'lane' ? `swap lanes: you get ${POSN[POS[p.pos]] || 'their lane'}` : inc.kind === 'trade' ? `trade: you get ${c ? c.name : 'their champion'}` : 'swap pick order';
     return `<div class="swin"><b>${esc(c ? c.name : POSN[POS[p.pos]] || 'A teammate')} wants to ${esc(what)}</b><div><button class="yes" data-sw="${inc.kind}" data-id="${inc.id}" data-do="accept">Accept</button><button data-sw="${inc.kind}" data-id="${inc.id}" data-do="decline">Decline</button></div></div>`; })() : '');
   const swBtns = cell => sw.filter(w => w.cell === cell && (w.state === 'AVAILABLE' || w.state === 'SENT')).map(w => w.state === 'SENT'
-    ? `<button class="sent" data-sw="${w.kind}" data-id="${w.id}" data-do="cancel">Asked · cancel</button>`
-    : `<button data-sw="${w.kind}" data-id="${w.id}" data-do="request">${w.kind === 'lane' ? 'Swap lane' : w.kind === 'order' ? 'Swap order' : 'Trade'}</button>`).join('');
+    ? `<button class="sent" data-sw="${w.kind}" data-id="${w.id}" data-do="cancel" aria-label="Cancel your swap request">Asked ✕</button>`
+    : `<button data-sw="${w.kind}" data-id="${w.id}" data-do="request" aria-label="${w.kind === 'lane' ? 'Ask to swap lanes' : w.kind === 'order' ? 'Ask to swap pick order' : 'Ask to trade champions'}">⇄ ${w.kind === 'lane' ? 'Lane' : w.kind === 'order' ? 'Order' : 'Trade'}</button>`).join('');
   const mineRows = arr(cs.myTeam).map(p => { const r = row(p, false), b = p.cell !== cs.me ? swBtns(p.cell) : ''; return b ? r.replace(/<\/div><\/div>$/, `<div class="sb">${b}</div></div></div>`) : r; });
   setIf('csMine', mineRows.join(''));
   setIf('csTheirs', arr(cs.theirTeam).map(p => row(p, true)).join(''));
@@ -552,7 +560,7 @@ function drawCS(cs){
       const enemies = arr(cs.theirTeam).map(p => p.champ).filter(x => x && x !== opp);
       // Each champion's expected winrate in this situation (null = not enough data).
       const ev = id => {
-        if (!DATA || !DATA[id] || !DATA[id][role]) return null;
+        if (!DATA || !DATA[id] || !DATA[id][role] || !eligible(id, role)) return null;
         const s = DATA[id][role];
         if (isBan && myPick && DATA[myPick] && DATA[myPick][role] && id !== myPick) { const m = matchup(myPick, id, role); if (m.g >= 5) return { p: 1 - m.p, g: m.g, note: 'beats ' + myName, threat: 1 }; }
         if (!isBan) { // lane matchup + the rest of their team
@@ -687,6 +695,23 @@ draw(); poll(); setInterval(poll, 1000);
 '@
 $ICON = [Convert]::FromBase64String('iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAHEklEQVR4Xu2dMZLcNhBFd11OlCt2rGvIgRLfRAfamzhRoL2LT+KAVaypIYFBf6J/d4P/xRwC6H74wGh3S+9fvn57E+KMP1QW0UJyCMkh7Cg5hJJD2FFyCCWHsKPkEEoOYUfJIZQcwo6SQyg5hB0lh1ByCDtKDqHkEHaUHELJIewoOYSSQ9hRcgglh7Cj5BBN/rxnbT4/fpgW/v3nL9Pza/B+h794s6owwh10WVYODyFarCrKanIwnTiymCWLyBHrxKqWlJcjmxaPVA+SwnJc0cLaNuZYeSgpB9Aqqw19wifAoZgcpq7MFaJFwinNoowc4z3gOHEk/wyt1JBjpO5RTmCW5Jlth+xy1NLikboz30ktx8v65t9/pZeQV45+WfNrMZ4iadeSUY5ALT4/fvi1KnBdGOl+nyOwgtvQLw8CmL52fuPC5JKjU6DvP3/57Wka/VVk8yORHH0zvPv3OLp3kzqWew9tIosceczY8G5SCT9SXEhbneCcI9m83OCsvU98csSaEU5LAu/oGiFYjnAz+j3gdCitH5FyJDeDc/noHyIcO1uEyRFuRjYS5keMHBnMGN+U409eJJsfMXKcwryfW/ttfR6GWYSXBMhxWuhURYnltBQ0Ox9hy5HBDKzQ2KcwkvhBlYNZ3xZX5nDls1MgT4AqR7mrxhFaezKcszw5MhwotQg/XEhyZDBj1qaf9Z4RYv0gyRHO3I7OfVtaGHJkiI26BIYHQ44j5NuWx0b3eGcLcrl23OVgFvEUvwn4vXkEwujucsTGhncFvd+/ExIevnLQandPvMvrK8fasbHh3aHA8HCUg1a1iVeNv//65/x1XQJX6jq0oxyxsQGwmYH5wYF88/CSw9Xol/BH54+44ze0lxyBsYEV6zEwsPDAxrXCDA+eHJk52oD5sRgucnD20MR76CyiFu40roscUWcKVqNWSGDhgc3BBO1kIclBAOtK34C0fnCYLwfWpBBGej/yTAY8yj5fjpAzxaM0V/CeD+dkYcjhDdaJ8UgYf/IRbFapWEEOAGu/rc+vwWQ5+NuFP+I45LlNH26yHOQLB1YOLAawT2EzHIFw7XCXww+s7liPN7DPYvPMQGE5hDdV5cC2I7b1H8HegM02nJJyYLXG+noEew8251hmynFcP+HSdGeO5Z2r4Ew5OGDrx7Z7C+xt2MwDKSYHVl+sl32wd2Lzj6KYHABYF0fwe3MSKslRa9u1KLSKMnJgNfXe3Nj7sbXwqSEHVk2sc1awUbAVkakhhwihgBzYJsM2NAY2FrYuJgXkwP4l7fd//9LqiI2FrYtJATlEFDXkwDYZtqGtYKNgKyJTQw74fy7COjcO9v4SZry91ZEjoR9rm1FMDkGmzLGygQUytsX7YO/E5h/FTDm8f70gjx9JzPD+BZqZcojFKCkHFs7Ydj+CvQebcywl5Qi8fNzHjNrfVrC9iHV3A/ssNs8MuCdH/h8vFYVQ2MlykHcJNhwWANinsBliTB9rshx8sIpYO219/sq37jyUl4NwOb2nGaQLKeF0vBucks5PDiznL4INOhIJI88cweZzBY8R58sRBVadfu+rmOEESQ5ODN4EWjFd5MA28XWwcVvxUCg2sIW/xEWOQLAyHT0oZIYfPDloYXjdj8xm0Mro+FUW65AA8Cs1Lzny/3doW2AoNnYc5fAzegRs9MxmnIItcxBHOU5hHpmLwS+drxyuXr+EMzpnFH5sOF5IOzB3gHfnvN+/wywa486xQStfC78J+L15BMLovsdKi5B9UJeocjHkOHWcuWCPTebxzvErPGd0hhwZmFvNuW9LC0mO8PAoymm+0tQkydG6mVY8XGi9iTUj5qvsE7X8iDWDDC85MnytvTgHmhn8r+WnUOXIcLiUIPxA2WDLkcEPLACwTwEkMSNGjhaZLx+xZkQRkBydgz+nH+Fm0CbwRIwcSfxIRWtjRJkRfKy0lk3Lj5G6jzxznYRmBMuRIT/6vb+zGfFyZPAjlpyZsfH+5eu32OpsdI4SwvYN+fYYu+QRwi6kT3QMIFxBjqN7G5nfjBTHyk4eP2TGRpbk2Oj7QYgQbz4/eqvwltJKLjle/mDM1Y+tN34d6k/eb1yYLBfSI+VK2aHoWvLKMfLnkwl32xMvoy7zElLLMeKH60FwhZdapJ35TnY5NmoVutZsO9SQY9CPl195XBlxInaGVsrIMR4hO5zjfNyJ/OfIE8XkABTx2KwmITwmwKGkHLAicKgANsBj5aGwHNcV8YZzrvlRXo6cilTXYmMROXau5P911nBiZzU5QixZzIn15XjEI05WFeKRZZOjj1WXO6hw5KZyiBHS/T6HyIPkEE0kh5Acwo6SQyg5hB0lh1ByCDtKDqHkEHaUHELJIewoOYSSQ9hRcgglh7Cj5BBKDmFHySGUHMKOkkMoOYQdJYdQcgg7/wN1/BAYQrTC9wAAAABJRU5ErkJggg==')
 
+# The phone page updates itself: the newest version is loaded from your Lane Lab site
+# (checked at most every 10 minutes). If the site can't be reached, the copy above is used.
+$script:pageCache = $null; $script:pageAt = [datetime]::MinValue
+function Get-Page {
+  if ($cfg.siteUrl -and ((Get-Date) - $script:pageAt).TotalMinutes -ge 10) {
+    $script:pageAt = Get-Date
+    try {
+      $u = ([string]$cfg.siteUrl).TrimEnd('/') + '/bridge/page.html?t=' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+      $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri $u
+      $text = [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray())
+      if ($text.Contains('LANE-LAB-BRIDGE-PAGE')) { $script:pageCache = $text }
+    } catch { }
+  }
+  if ($script:pageCache) { return $script:pageCache }
+  return $PAGE
+}
+
 function Write-Http($stream, [string]$status, [string]$type, [byte[]]$body) {
   $head = "HTTP/1.1 $status`r`nContent-Type: $type`r`nContent-Length: $($body.Length)`r`nCache-Control: no-store`r`nConnection: close`r`n`r`n"
   $hb = [Text.Encoding]::ASCII.GetBytes($head)
@@ -723,7 +748,7 @@ function Handle-Client($client) {
       Write-Http $stream '403 Forbidden' 'text/plain; charset=utf-8' ([Text.Encoding]::UTF8.GetBytes('Wrong link. Open the full link shown in the Lane Lab Bridge window on your PC.'))
       return
     }
-    if ($path -eq '/') { Write-Http $stream '200 OK' 'text/html; charset=utf-8' ([Text.Encoding]::UTF8.GetBytes($PAGE)); return }
+    if ($path -eq '/') { Write-Http $stream '200 OK' 'text/html; charset=utf-8' ([Text.Encoding]::UTF8.GetBytes((Get-Page))); return }
     $msg = ''
     if ($method -eq 'POST') {
       switch ($path) {

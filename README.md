@@ -83,6 +83,8 @@ What you can do from the phone:
 - The recommendations come from your Lane Lab site. The bridge assumes it's at `https://fancycrys.github.io/lane-lab/`. If yours is different, edit `siteUrl` in `bridge-config.json` and restart the bridge.
 - If all your rune page slots are full, Set runes replaces the page you have selected (only pages you made, never the built-in ones).
 
+**It updates itself:** the bridge loads its phone page from your Lane Lab site (`bridge/page.html`), so changes to the phone screens reach you without replacing files on your PC. Only changes to how it talks to the League client need a new `bridge.ps1`.
+
 **Start it automatically, hidden:** once the bridge has worked one time (so the firewall question is answered), double-click **Start with Windows (hidden).bat**. From then on, the bridge starts invisibly whenever you sign in to Windows and connects as soon as you open League. Don't move the folder afterwards. To undo, double-click **Stop starting with Windows.bat**.
 
 If you don't use that, keep the bridge window open while you play. The link includes a private key, so don't share it: anyone with it on your Wi-Fi could accept or decline your games. Your settings and key are saved in `bridge-config.json` next to the script. Delete that file to get a new key.

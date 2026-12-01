@@ -264,8 +264,14 @@ function champRow(id, v, sub){ // v: [games, wins] or { p } (an estimate between
 }
 // Small samples lie. A matchup's estimate starts from what the two champions' overall strength predicts
 // and moves toward the matchup's own result as games pile up (40 games = halfway). Same math as the bridge.
-const KM = 40, KC = 30;
+const KM = 40, KC = 100;
 function strength(cid, role){ const s = S(cid, role); return s ? (s.w + KC * 0.5) / (s.g + KC) : 0.5; }
+// A real pick for this lane: at least 0.5% pick rate there, and at least 10% of the champion's games in it.
+function eligible(cid, role){
+  const r = DATA[cid], s = r && r[role]; if (!s || !GAMES) return false;
+  const all = Object.values(r).reduce((n, x) => n + x.g, 0);
+  return s.g / GAMES >= 0.005 && s.g / all >= 0.10;
+}
 function mEst(a, b, role){
   const s = S(a, role), v = (s && s.vs[b]) || [0, 0];
   const p0 = Math.min(0.62, Math.max(0.38, 0.5 + (strength(a, role) - 0.5) - (strength(b, role) - 0.5)));
@@ -307,7 +313,7 @@ function renderMatch(){
   if (!STATS || !GAMES) h += `<div class="card"><h2>Waiting for data</h2><p class="note">Champions, runes and spells are live from Riot. Winrates appear after the collector's first run (see README). This page refreshes its numbers each time you open it.</p></div>`;
   if (st.en) {
     const list = [];
-    for (const [cid, roles] of Object.entries(DATA)) { if (cid === st.en) continue; const s = roles[role]; const v = s && s.vs[st.en]; if (v && v[0] >= st.min) list.push([cid, mEst(cid, st.en, role)]); }
+    for (const [cid, roles] of Object.entries(DATA)) { if (cid === st.en) continue; const s = roles[role]; const v = s && s.vs[st.en]; if (v && v[0] >= st.min && eligible(cid, role)) list.push([cid, mEst(cid, st.en, role)]); }
     list.sort((a,b) => b[1].p - a[1].p);
     h += `<div class="card"><h2>Best picks into ${esc(CH[st.en]?.name || '')}</h2>${list.length ? list.slice(0,8).map(([c,m]) => `<button class="rowbtn" data-me="${c}">${champRow(c, m, `${m.g} games ${rl}${few(m.g)}`)}</button>`).join('') : `<div class="empty">Not enough ${rl} games against this champion yet.</div>`}</div>`;
     if (list.length > 8) h += `<div class="card"><h2>Avoid</h2>${list.slice(-5).reverse().map(([c,m]) => champRow(c, m, `${m.g} games${few(m.g)}`)).join('')}</div>`;
@@ -476,14 +482,14 @@ function renderTier(){
   $('tierTitle').textContent = `${rl} tier list`;
   const minG = Math.max(st.min * 3, 20);
   const total = Object.values(DATA).reduce((n, r) => n + (r[role] ? r[role].g : 0), 0) || 1;
-  const list = Object.entries(DATA).map(([c, r]) => [c, r[role]]).filter(([c, s]) => s && s.g >= minG && CH[c]).sort((a,b) => score([b[1].g,b[1].w]) - score([a[1].g,a[1].w]));
-  $('tierList').innerHTML = list.length ? list.map(([c, s]) => `<button class="rowbtn" data-c="${c}">${champRow(c, [s.g, s.w], `${s.g} games · ${(200*s.g/total).toFixed(1)}% pick rate`)}</button>`).join('') : `<div class="empty">Not enough ${rl} games yet (each champion needs ${minG}).</div>`;
+  const list = Object.entries(DATA).map(([c, r]) => [c, r[role]]).filter(([c, s]) => s && s.g >= minG && CH[c] && eligible(c, role)).sort((a,b) => strength(b[0], role) - strength(a[0], role));
+  $('tierList').innerHTML = list.length ? list.map(([c, s]) => `<button class="rowbtn" data-c="${c}">${champRow(c, [s.g, s.w], `${s.g.toLocaleString('en-US')} games · ${(100*s.g/GAMES).toFixed(1)}% pick rate`)}</button>`).join('') : `<div class="empty">Not enough ${rl} games yet (each champion needs ${minG}).</div>`;
   $('tierList').onclick = e => { const b = e.target.closest('button'); if (!b) return; st.me = b.dataset.c; st.ks = null; st.sub = null; st.spells = []; st.build = null; st.rune = null; st.view = 'match'; save(); render(); window.scrollTo(0,0); };
 }
 
 function servers(){ return STATS ? (STATS.platforms || [STATS.platform]).map(p => ({kr:'KR',euw1:'EUW',na1:'NA',me1:'ME',eun1:'EUNE',tr1:'TR',br1:'BR',jp1:'JP'}[p] || p.toUpperCase())).join(' + ') : ''; }
 function renderAbout(){
-  $('about').innerHTML = `<h2>About the numbers</h2>Winrates come from ranked solo/duo games on ${STATS ? esc(servers()) : 'Korea, EUW, NA and ME'} (${STATS ? esc(STATS.tiers.join(', ')) : 'Emerald and above'}), pulled from Riot's API by your own collector every few hours. Champions, runes and spells load live from Riot Data Dragon (version ${esc(V || '?')}), so new champions and rune changes appear automatically. Matchup numbers are estimates: with few games they lean on what the two champions' overall winrates predict, and they follow the real result more as games pile up (halfway at 40 games), so an 8–2 fluke doesn't top the chart. Recommended runes, spells and builds work like Blitz: only options at least 8% of players use count, and the best winrate among those wins. Lane Lab isn't endorsed by Riot Games.`;
+  $('about').innerHTML = `<h2>About the numbers</h2>Winrates come from ranked solo/duo games on ${STATS ? esc(servers()) : 'Korea, EUW, NA and ME'} (${STATS ? esc(STATS.tiers.join(', ')) : 'Emerald and above'}), pulled from Riot's API by your own collector every few hours. Champions, runes and spells load live from Riot Data Dragon (version ${esc(V || '?')}), so new champions and rune changes appear automatically. Tier lists and recommendations only include real picks for a lane (at least 0.5% pick rate there, and at least 10% of that champion's games), so a few one-tricks can't push an off-role champion to the top. Matchup numbers are estimates: with few games they lean on what the two champions' overall winrates predict, and they follow the real result more as games pile up (halfway at 40 games), so an 8–2 fluke doesn't top the chart. Recommended runes, spells and builds work like Blitz: only options at least 8% of players use count, and the best winrate among those wins. Lane Lab isn't endorsed by Riot Games.`;
 }
 
 boot();
